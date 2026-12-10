@@ -1,0 +1,68 @@
+# Aegis: security checks for GitHub Actions. Save as .github/workflows/security.yml.
+#
+# Before the first run, copy scripts/aegis_scan.py from the Aegis skill into your
+# repo at tools/aegis_scan.py. Pin third-party actions to a full commit SHA once
+# you have reviewed them (see references/dependencies.md).
+
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 2 * * 1"   # every Monday at 02:17 UTC, to catch newly published advisories
+
+permissions:
+  contents: read
+
+jobs:
+  aegis-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Aegis static scan (fails on high findings)
+        run: python tools/aegis_scan.py --path . --fail-on high
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # scan the whole history, not only the last commit
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Repos owned by an organization also need a GITLEAKS_LICENSE secret (free for personal accounts).
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: composer audit
+        if: hashFiles('composer.lock') != ''
+        run: composer audit --locked --no-interaction
+      - name: npm audit
+        if: hashFiles('package-lock.json') != ''
+        run: npm audit --audit-level=high
+
+  semgrep:
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Semgrep (remove --error to report without failing the build)
+        run: semgrep scan --config p/default --error
+
+  # Optional: a passive ZAP baseline scan of your own staging site.
+  # zap-baseline:
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: zaproxy/action-baseline@v0.14.0   # check for the latest version
+  #       with:
+  #         target: "https://staging.your-site.com"

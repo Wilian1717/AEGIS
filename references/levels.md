@@ -1,0 +1,95 @@
+# Aegis defense levels
+
+Each level includes every item of the levels below it. For new work, apply the items that the change touches. For a full audit, walk the whole list for the site's level and report each item as done, missing, or not applicable. Each item names the reference that explains how.
+
+Contents: choosing a level, Level 1 Hoplite, Level 2 Phalanx, Level 3 Spartan, Level 4 Titan, Level 5 Olympus, add-ons.
+
+## Choosing a level
+
+- Ask: if this site were breached tomorrow, who would be hurt and how badly? Pick by data and impact, not by traffic or size.
+- Brochure or static site: Level 1. Anyone logs in (even only the admin): Level 2. Money or personal data: Level 3. Software sold to or run for many customers: Level 4. Finance, health, government, or a target worth a determined attacker's time: Level 5.
+- One site can mix levels (public pages at Level 1, admin and payments at Level 3). Anything that shares a database, server, session, or deploy pipeline with the sensitive part inherits its level.
+- Between two levels, take the higher one for anything that touches money or other people's data.
+
+## Level 1 · Hoplite (every website)
+
+- [ ] HTTPS everywhere, HTTP redirects to HTTPS, HSTS sent (`browser-defenses.md`, `config-deploy.md`)
+- [ ] Security headers: `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, frame protection, `Cross-Origin-Opener-Policy`; version banners hidden (`browser-defenses.md`, `assets/nginx/security.conf`)
+- [ ] Debug off in production and custom error pages (`config-deploy.md`)
+- [ ] `/.env`, `/.git/`, logs, backups, and developer tools unreachable; the web root is only the public folder (`config-deploy.md`)
+- [ ] Secrets only in environment variables, `.env` in `.gitignore`, leaked keys rotated (`config-deploy.md`)
+- [ ] Forms validated on the server, CSRF tokens on, output escaped (`injection-xss-ssrf.md`, `browser-defenses.md`)
+- [ ] Contact and signup forms: honeypot, rate limit, and Turnstile or another CAPTCHA once abuse appears (`api-abuse.md`)
+- [ ] Supported runtime and framework versions; `composer audit` and `npm audit` free of critical and high findings (`dependencies.md`)
+- [ ] Admin login with a unique strong password, a rate limit, and no default accounts (`auth-sessions.md`)
+- [ ] Automatic, encrypted, off-server backups with a tested restore (`config-deploy.md`)
+- [ ] MFA and transfer lock on the domain registrar; SPF, DKIM, and DMARC on sending domains (`config-deploy.md`)
+
+## Level 2 · Phalanx (logins or an admin panel)
+
+- [ ] Passwords hashed with Argon2id or bcrypt, length-based rules, breached-password check (`auth-sessions.md`)
+- [ ] Login limits per account and per IP, generic errors, no account enumeration on login, signup, or reset (`auth-sessions.md`, `api-abuse.md`)
+- [ ] Session cookies `HttpOnly`, `Secure`, `SameSite`; session regenerated at login; real logout; timeouts; other sessions ended on password change (`auth-sessions.md`)
+- [ ] Password reset tokens random, hashed, single-use, and expiring; links built from the app URL (`auth-sessions.md`)
+- [ ] Authorization on every request and every record, deny by default (`access-control.md`)
+- [ ] Mass assignment blocked; roles, owners, tenants, prices, and statuses never client-settable (`access-control.md`)
+- [ ] Roles mapped to permissions in one place, checked by permission name (`access-control.md`)
+- [ ] Uploads checked by content and size, renamed, stored privately, images re-encoded, SVG handled deliberately (`file-uploads.md`)
+- [ ] Content Security Policy, in report-only mode first, then enforced (`browser-defenses.md`)
+- [ ] Security events logged without secrets (`logging-monitoring.md`)
+- [ ] Access-control tests in the test suite (`security-testing.md`, `assets/laravel/AccessControlTest.php`)
+
+## Level 3 · Spartan (money or personal data)
+
+- [ ] MFA required for owners, admins, and anyone who moves money, changes roles, or exports personal data (`auth-sessions.md`)
+- [ ] Money logic on the server: prices from the database, transactions and row locks, idempotency keys (`access-control.md`, `payments-privacy.md`)
+- [ ] Payment and messaging webhooks: signature verified, replay-safe, status re-checked with the provider (`api-abuse.md`, `payments-privacy.md`)
+- [ ] Append-only audit log for money and admin actions (`logging-monitoring.md`)
+- [ ] Sensitive columns and all backups encrypted, encryption keys backed up (`config-deploy.md`)
+- [ ] UU PDP and PP 33/2026 basics: data minimization, privacy notice, retention, processor agreements, 3 x 24 hour breach notice (`payments-privacy.md`)
+- [ ] Strict nonce-based CSP; third-party scripts pinned with SRI or self-hosted (`browser-defenses.md`)
+- [ ] SSRF guard on every server-side fetch of a user-supplied URL (`injection-xss-ssrf.md`)
+- [ ] Rate limits and quotas on OTP, messaging, exports, AI calls, and paid APIs (`api-abuse.md`)
+- [ ] CI runs secret scanning and dependency audits; an update bot with a cooldown (`dependencies.md`, `assets/ci/security.yml`)
+- [ ] CDN or WAF in front, and the origin accepts web traffic only from it (`config-deploy.md`)
+- [ ] Alerts on login spikes, new admin accounts, webhook verification failures, and failed backups (`logging-monitoring.md`)
+- [ ] Written incident response plan (`logging-monitoring.md`, `assets/incident-response.md`)
+- [ ] Aegis scan and a ZAP baseline scan before each release (`security-testing.md`)
+
+## Level 4 · Titan (software for many customers)
+
+- [ ] Tenant isolation enforced centrally (global scopes or RLS) and covered by cross-tenant tests (`access-control.md`)
+- [ ] Per-customer or per-site credentials: backup keys, update tokens, API keys (`self-hosted-lan.md`)
+- [ ] Signed releases or images, deployed by digest, with a ready rollback (`dependencies.md`)
+- [ ] Threat model for each major feature (`threat-modeling.md`)
+- [ ] Security checklist and Semgrep on every pull request (`security-testing.md`)
+- [ ] Users can see and revoke their sessions and devices (`auth-sessions.md`, `self-hosted-lan.md`)
+- [ ] Step-up authentication before refunds, exports, and role changes (`access-control.md`)
+- [ ] Key rotation schedule; least-privilege cloud, CI, and registry tokens (`config-deploy.md`, `dependencies.md`)
+- [ ] Hardened containers and servers: non-root, read-only where possible, no published database ports, scanned images (`config-deploy.md`, `assets/docker/docker-compose.secure.yml`)
+- [ ] Central error tracking, uptime checks, and health monitoring across every install (`logging-monitoring.md`)
+- [ ] `/.well-known/security.txt` and a monitored inbox for reports (`assets/security.txt`)
+- [ ] SBOM generated for every release (`dependencies.md`)
+- [ ] External penetration test before launch and once a year (`security-testing.md`)
+
+## Level 5 · Olympus (maximum)
+
+- [ ] Verified against OWASP ASVS 5.0 Level 3 (`security-testing.md`)
+- [ ] Phishing-resistant MFA (FIDO2 security keys or passkeys) for every staff and admin account
+- [ ] Zero-trust admin access: company SSO, managed devices, VPN or ZTNA, and no admin surface on the public internet
+- [ ] Keys held in a KMS or HSM, envelope encryption, and a separate key per tenant
+- [ ] Service-to-service traffic authenticated and encrypted (mTLS or equivalent)
+- [ ] Immutable (WORM) backups and audit logs with retention locks
+- [ ] SIEM with 24/7 monitoring and anomaly detection
+- [ ] Bug bounty program and periodic red-team exercises
+- [ ] Supply chain: build provenance (SLSA), reproducible builds, a private registry mirror, and review gates for new dependencies
+- [ ] Disaster recovery with tested RTO and RPO targets and a second region
+- [ ] Formal compliance where it applies: ISO 27001, SOC 2, PCI DSS
+- [ ] Incident tabletop exercises at least twice a year
+
+At Level 5, most items are organizational and need budget and people, not just code. Say so plainly, and help with the parts that are code and configuration.
+
+## Add-ons (any level)
+
+- AI features (chatbots, AI search, agents that call tools, AI-generated content): `ai-llm-security.md`
+- On-site and LAN servers (POS, kiosks, office tools, PWAs on shop WiFi): `self-hosted-lan.md`
