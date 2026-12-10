@@ -55,7 +55,7 @@ These apply to every change, in any stack.
 
 | The work involves | Read |
 |---|---|
-| Choosing a level, or a full audit against a level | `references/levels.md` |
+| Choosing a level, or a full audit against a level and its scorecard | `references/levels.md` |
 | A new app or major feature, design review, "what could go wrong" | `references/threat-modeling.md` |
 | Login, signup, passwords, sessions, JWT or API tokens, OAuth, MFA, password reset, PINs, OTP | `references/auth-sessions.md` |
 | Roles and permissions, admin panels, IDs in URLs, multi-tenant data, business rules like prices, refunds, and voids | `references/access-control.md` |
@@ -121,8 +121,8 @@ When asked to audit, check, or secure existing code:
 3. For each one, check authentication, authorization (including per-record checks), input validation, output encoding, and rate limiting.
 4. Search for the danger patterns listed in the stack reference.
 5. Check config: debug mode, cookies, CORS, headers, exposed files, admin tools, and secrets in the repo and its git history.
-6. Compare against the checklist of the site's level in `references/levels.md`.
-7. Report findings ranked by severity, each with `file:line`, why it matters, and the fix. When the user wants fixes, do the High ones first.
+6. Walk the checklist of the site's level in `references/levels.md`.
+7. Report findings ranked by severity, each with `file:line`, why it matters, and the fix. Then add the audit scorecard from `references/levels.md` (Done, Partial, Missing, Can't check, Not needed). When the user wants fixes, do the High ones first.
 
 Severity:
 - **High**: an outsider or ordinary user can read or change other people's data, take over accounts, skip login or payment, run code on the server, or get secrets.

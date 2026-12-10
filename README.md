@@ -10,7 +10,7 @@ Without Aegis, Claude writes code that works but can forget security steps. With
 
 - **Builds features secure by default.** Ask for a login, an upload, a payment, or an admin page, and validation, permission checks, rate limits, and safe settings go in without being asked.
 - **Picks a defense level** from 1 (every website) to 5 (banks and hospitals), based on what the site holds, and says which level it applied.
-- **Audits a project.** A static scan finds risky code and config and reports each problem with the file, the line, and the fix.
+- **Audits a project.** A static scan finds risky code and config and reports each problem with the file, the line, and the fix. Every full audit ends with a scorecard of the level's checklist: done, partial, missing, can't check, or not needed.
 - **Checks a live site you own** from the outside: HTTPS, headers, cookies, exposed `.env` or `.git` files, debug pages, and secrets in public JavaScript.
 - **Ships ready-made templates:** Nginx config, Laravel middleware, Next.js CSP, Docker Compose, a GitHub Actions security pipeline, access-control tests, and an incident plan.
 - **Reports** every change with a short "Security notes" block: protected, still open, and what to do outside the code.
@@ -112,11 +112,11 @@ Aegis loads only what a task needs:
 | Part | When it loads | About |
 |---|---|---|
 | Name and description | Always | 230 tokens |
-| SKILL.md | When a task touches security | 3,600 tokens |
-| Each guide | Only the ones the task needs | 550 to 2,000 tokens |
+| SKILL.md | When a task touches security | 3,650 tokens |
+| Each guide | Only the ones the task needs | 550 to 2,550 tokens |
 | Scan scripts | Run, never read | 0 tokens |
 
-A secure login task adds about 7,000 tokens; a full project audit about 13,000.
+A secure login task adds about 7,000 tokens; a full project audit about 13,500.
 
 ## Safety and limits
 
@@ -131,10 +131,11 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 ## Roadmap
 
 - **v2.1:** lighter SKILL.md, real with/without tests, default rate limits, secure feature recipes
-- **v2.2:** smarter scan (ignore file, GitHub Security tab), audit scorecard, more templates, changelog
+- **v2.2:** smarter scan (ignore file, GitHub Security tab), more templates, changelog
 - **v3:** global version with more stacks (Node, Python, WordPress), world privacy laws, global payment gateways
 
 ## Changelog
 
+- **v2.1** (in progress): audit scorecard at the end of every full audit (done, partial, missing, can't check, not needed, plus a score).
 - **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates; guides for AI features, threat modeling, and security testing.
 - **v1.0** (2026-12-10): first version, `web-security-defense`.

@@ -1,8 +1,8 @@
 # Aegis defense levels
 
-Each level includes every item of the levels below it. For new work, apply the items that the change touches. For a full audit, walk the whole list for the site's level and report each item as done, missing, or not applicable. Each item names the reference that explains how.
+Each level includes every item of the levels below it. For new work, apply the items that the change touches. For a full audit, walk the whole list for the site's level and end with the audit scorecard at the end of this file. Each item names the reference that explains how.
 
-Contents: choosing a level, Level 1 Hoplite, Level 2 Phalanx, Level 3 Spartan, Level 4 Titan, Level 5 Olympus, add-ons.
+Contents: choosing a level, Level 1 Hoplite, Level 2 Phalanx, Level 3 Spartan, Level 4 Titan, Level 5 Olympus, add-ons, audit scorecard.
 
 ## Choosing a level
 
@@ -93,3 +93,39 @@ At Level 5, most items are organizational and need budget and people, not just c
 
 - AI features (chatbots, AI search, agents that call tools, AI-generated content): `ai-llm-security.md`
 - On-site and LAN servers (POS, kiosks, office tools, PWAs on shop WiFi): `self-hosted-lan.md`
+
+## Audit scorecard
+
+End every full audit with this scorecard, after the findings and before the Security notes. It shows the owner, item by item, how much of the level is in place and what to do next. Because it uses the same checklist every time, rerunning it after fixes shows real progress.
+
+Include one row for every item of the site's level and the levels below it, plus the add-ons that apply. Give each row one status:
+
+| Status | Meaning |
+|---|---|
+| Done | In place, with evidence: a `file:line`, a probe result, or the owner's answer |
+| Partial | Present but incomplete or easy to get around, for example a login limit that fake IPs can skip |
+| Missing | Not in place |
+| Can't check | Not visible in the code or from outside, such as backups, registrar MFA, or the production `.env`. Ask the owner instead of guessing |
+| Not needed | Does not apply to this site, for example password reset when nobody but the owner logs in. Say why |
+
+Format:
+
+```
+### Aegis scorecard (Level <n> <name>)
+| Item | Status | Evidence or fix |
+|---|---|---|
+| <checklist item> | Done | <file:line, or what the probe saw> |
+| <checklist item> | Partial | <what is missing> -> <fix> |
+| <checklist item> | Missing | <fix> |
+| <checklist item> | Can't check | <question for the owner> |
+| <checklist item> | Not needed | <why> |
+
+Score: <done> of <items that apply> done (<percent>%). <partial> partial, <missing> missing, <can't check> to confirm with the owner.
+Fix first: <up to 3 Partial or Missing items, the most severe first>
+```
+
+Rules:
+- Only mark an item Done when you saw the evidence. "Probably fine" is Can't check, not Done.
+- Items that apply are every row except Not needed. Partial and Can't check count as not done, so the score can only go up when the owner confirms or fixes them.
+- Keep each row to one line, and put the long explanations in the findings above it.
+- Use the scorecard for full audits only. For a single feature or a quick check, the Security notes are enough.
