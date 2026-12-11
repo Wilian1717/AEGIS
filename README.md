@@ -147,7 +147,7 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 
 ## Roadmap
 
-- **v2.1 (rest):** lighter SKILL.md, real with/without tests, default rate limits, secure feature recipes
+- **v2.1 (rest):** real with/without tests, default rate limits, secure feature recipes
 - **v3:** global version with more stacks (Node, Python, WordPress), world privacy laws, global payment gateways
 
 ## Changelog
