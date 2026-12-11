@@ -56,11 +56,15 @@ RateLimiter::for('login', fn (Request $request) =>
 
 **Broadcasting (Reverb and Echo).** Use private or presence channels for anything that isn't public, and authorize each one in `routes/channels.php` by checking permission and branch, not just login.
 
-**Headers and CSP.** Add a middleware that sets the headers from `browser-defenses.md`. For a nonce-based CSP, use `spatie/laravel-csp` together with `Vite::useCspNonce()`.
+**Headers and CSP.** Add a middleware that sets the headers from `browser-defenses.md`. For a nonce-based CSP, use `spatie/laravel-csp` together with `Vite::useCspNonce()`. The standard Alpine.js build needs `'unsafe-eval'`, so a strict CSP breaks it. Use the CSP build (`npm install @alpinejs/csp`, then `import Alpine from '@alpinejs/csp'`) and move complex `x-data` logic into `Alpine.data()` components instead of adding `'unsafe-eval'`.
+
+**Admin routes.** Put every admin route group behind auth and a permission check: `Route::middleware(['auth', 'can:admin'])->prefix('admin')->group(...)`. A group that only sets a prefix is open to anyone who guesses `/admin`.
+
+**State changes use POST.** Delete, approve, toggle, and logout routes take POST (or DELETE, PATCH) with `@csrf`. Laravel's CSRF check skips GET, so a link, an image tag, or a chat app's link preview can trigger a GET route for a logged-in user. A GET page that asks "are you sure?" and then posts is fine.
 
 **Dashboards.** Telescope, Horizon, and Pulse are gated in production by the `viewTelescope`, `viewHorizon`, and `viewPulse` gates. Define them to allow only specific admins. Install Debugbar as a dev dependency only.
 
-**Livewire.** Public properties can be changed from the browser. Validate and authorize inside every action, lock IDs with `#[Locked]`, and keep secrets out of public properties.
+**Livewire.** Public properties can be changed from the browser. Validate and authorize inside every action, lock IDs with `#[Locked]` (`use Livewire\Attributes\Locked`), and keep secrets out of public properties. A model property (`public Post $post`) is protected automatically, so prefer it over a bare ID.
 
 **Queues.** Jobs run later, outside the request. Keep secrets out of job payloads, and re-check that a record is still in a valid state before acting on it.
 
@@ -82,6 +86,8 @@ $request->all()   ->fill($request   $guarded = []   forceFill(
 unserialize(   eval(   exec(   shell_exec(   system(   passthru(   proc_open(
 withoutMiddleware(   validateCsrfTokens(except:
 x-html   v-html   dangerouslySetInnerHTML
+prefix('admin')   (without auth middleware?)   Route::get( ... delete|remove|approve|logout
+public $..Id;   (Livewire, without #[Locked]?)   from 'alpinejs'   (next to a strict CSP?)
 Storage::disk('public')   storePublicly(
 APP_DEBUG=true
 ```

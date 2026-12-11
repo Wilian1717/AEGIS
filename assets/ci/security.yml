@@ -17,14 +17,28 @@ permissions:
   contents: read
 
 jobs:
+  # Findings also appear in the repo's Security tab. Code scanning is free for public
+  # repos; private repos need GitHub Code Security turned on. Without it, delete the
+  # two SARIF steps. Accepted risks go in .aegisignore (rule | path | expires | reason).
   aegis-scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload results to code scanning
+      actions: read            # only needed in private repos
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Aegis static scan (fails on high findings)
+      - name: Aegis static scan (SARIF report)
+        run: python tools/aegis_scan.py --path . --format sarif --out aegis.sarif --fail-on none
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: aegis.sarif
+          category: aegis
+      - name: Fail on high findings
         run: python tools/aegis_scan.py --path . --fail-on high
 
   secrets:

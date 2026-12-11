@@ -79,8 +79,8 @@ For other stacks, apply the core rules and the topic references, and look up tha
 
 Both need Python 3.8 or newer and nothing else. Paths below are relative to this skill's folder; run them with the project as the target.
 
-- `python scripts/aegis_scan.py --path <project>` reads the code and config and reports risky patterns with `file:line` and a fix: secrets in code or git, debug mode, SQL built from strings, mass assignment, raw HTML output, records loaded without an ownership check, login routes without throttling, Supabase tables without RLS, risky definer functions, exposed web-root files, open database ports, and more. Add `--audit` to also run `composer audit` and `npm audit`. Use `--format json --out report.json` for CI; the exit code is 1 when high findings exist (`--fail-on` changes the threshold).
-- `python scripts/aegis_probe.py <url>` checks a running site from the outside: HTTPS and redirects, certificate expiry, security headers and CSP quality, cookie flags, CORS, debug error pages, exposed files (`/.env`, `/.git`, logs, backups, Telescope, Debugbar, Ignition), and secrets inside public JavaScript bundles. It is read-only and polite (about 40 requests, no attack payloads). Run it only against sites the user owns or is authorized to test; any target that isn't local needs `--authorized`, which the user should confirm.
+- `python scripts/aegis_scan.py --path <project>` reads the code and config and reports risky patterns with `file:line` and a fix: secrets in code or git, debug mode, SQL built from strings, mass assignment, raw HTML output, records loaded without an ownership check, login routes without throttling, Supabase tables without RLS, risky definer functions, exposed web-root files, open database ports, and more. Add `--audit` to also run `composer audit` and `npm audit`, with packages that ship to users reported apart from dev-only ones. Use `--format json` or `--format sarif` (GitHub's Security tab) for CI; the exit code is 1 when high findings exist (`--fail-on` changes the threshold). Accepted risks go in `.aegisignore` as `rule | path glob | expires | reason`; after the date they count again.
+- `python scripts/aegis_probe.py <url>` checks a running site from the outside: HTTPS and redirects, certificate expiry, security headers and CSP quality, cookie flags, CORS, debug error pages, exposed files (`/.env`, `/.git`, logs, backups, Telescope, Debugbar, Ignition), secrets inside public JavaScript bundles, and whether a CDN or proxy sits in front. With `--supabase-url`, `--anon-key`, and `--tables-from <project>` it also counts the rows logged-out visitors can read in each Supabase table (one HEAD request per table, no data returned). It is read-only and polite (about 40 requests, no attack payloads). Run it only against sites the user owns or is authorized to test; any target that isn't local needs `--authorized`, which the user should confirm.
 
 Treat script findings as leads, not verdicts. Confirm each one in the code before reporting it, and remember that neither script sees business logic, so a clean scan never replaces the review.
 
@@ -97,7 +97,10 @@ Templates to copy into a project and adapt. Each file explains its own settings 
 | `assets/nextjs/proxy.ts` | Per-request CSP nonce for Next.js 16 (`proxy.ts`) |
 | `assets/supabase/security-checks.sql` | Finds tables without RLS, open policies, `user_metadata` policies, risky definer functions, RLS-bypassing views |
 | `assets/docker/docker-compose.secure.yml` | Internal networks, no published database ports, non-root, read-only where possible |
-| `assets/ci/security.yml` | GitHub Actions: secret scan, dependency audits, Semgrep, Aegis scan |
+| `assets/ci/security.yml` | GitHub Actions: secret scan, dependency audits, Semgrep, Aegis scan with SARIF upload |
+| `assets/laravel/backup-setup.md`, `assets/laravel/activitylog-setup.md` | Encrypted off-site backups with a restore checklist, and an append-only audit log for admin actions |
+| `assets/dns/email-auth.md` | SPF, DKIM, and DMARC records, including for domains that never send mail |
+| `assets/privacy/contact-form-notice.md`, `assets/privacy/pp33-checklist.md` | Form privacy notice in English and Indonesian, and a PP 33/2026 and UU PDP checklist |
 | `assets/security.txt` | Vulnerability disclosure file for `/.well-known/security.txt` |
 | `assets/incident-response.md` | Fill-in incident plan, including the UU PDP breach notice |
 
@@ -120,7 +123,7 @@ When asked to audit, check, or secure existing code:
 2. Map the entry points: routes, controllers, API handlers, server actions, webhooks, scheduled jobs, queue workers, websocket channels, AI tools.
 3. For each one, check authentication, authorization (including per-record checks), input validation, output encoding, and rate limiting.
 4. Search for the danger patterns listed in the stack reference.
-5. Check config: debug mode, cookies, CORS, headers, exposed files, admin tools, and secrets in the repo and its git history.
+5. Check config: debug mode, cookies, CORS, headers, exposed files, admin tools, and secrets in the repo and its git history. When both the code and a live URL are in scope, compare the headers the code sets with the headers the probe sees; a mismatch means the server or host changes them.
 6. Walk the checklist of the site's level in `references/levels.md`.
 7. Report findings ranked by severity, each with `file:line`, why it matters, and the fix. Then add the audit scorecard from `references/levels.md` (Done, Partial, Missing, Can't check, Not needed). When the user wants fixes, do the High ones first.
 

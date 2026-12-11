@@ -27,7 +27,7 @@
 
 - The app's database user has only the privileges it needs and is never root or a superuser. Migrations can run with a separate user.
 - Databases and Redis are never reachable from the internet. Bind them to localhost or a private network, firewall them, and in Docker don't publish their ports. Set a Redis password.
-- Backups run automatically, are encrypted, live off the server, and get test-restored on a schedule. They are your defense against ransomware and mistakes.
+- Backups run automatically, are encrypted, live off the server, and get test-restored on a schedule. They are your defense against ransomware and mistakes. Laravel setup and a restore checklist: `assets/laravel/backup-setup.md`.
 - Encrypt especially sensitive columns (third-party tokens, ID numbers) at the application level, for example with Laravel's `encrypted` cast, on top of disk encryption.
 
 ## Servers (VPS, mini PCs)
@@ -47,11 +47,21 @@
 ## Domains and email
 
 - Protect registrar and DNS accounts with MFA, and turn on the domain transfer lock.
-- Set SPF, DKIM, and DMARC for every domain that sends email so attackers can't easily spoof it. Start DMARC at `p=none` with reports, then move to `quarantine` or `reject`.
+- Set SPF, DKIM, and DMARC for every domain that sends email so attackers can't easily spoof it. Start DMARC at `p=none` with reports, then move to `quarantine` or `reject`. Since 1 February 2024, Gmail requires SPF or DKIM from every sender, and SPF, DKIM, and DMARC from senders of more than 5,000 messages a day (checked 2026-12-11). Records to copy: `assets/dns/email-auth.md`.
 
 ## Hosting platforms (Vercel, Netlify, and similar)
 
 - Protect preview deployments, and keep production secrets out of preview environments.
+- Old deployments keep their old bundles. After rotating a leaked public key, delete the deployments that still contain it.
+
+## Shared hosting (cPanel, LiteSpeed)
+
+Many Indonesian sites run on shared hosting with cPanel or a similar panel, often on LiteSpeed, which reads `.htaccess` like Apache.
+
+- Turn on the panel's Force HTTPS switch, or add the redirect to `public/.htaccess`. The default Laravel `.htaccess` doesn't redirect.
+- Some hosts add, drop, or replace security headers. Compare the headers your code sets with what `scripts/aegis_probe.py` sees on the live site. A mismatch means the host or server changes them, so fix it there.
+- Remove Laravel's `trustProxies(at: '*')` when no CDN sits in front (the probe reports whether one does). Otherwise visitors can send a fake `X-Forwarded-For` and skip every IP-based limit. With a CDN, list its IP ranges instead of `'*'`.
+- Host firewalls (ModSecurity, Imunify360, and others) often answer curl's default user agent with 403. That is the firewall, not an outage, so test with a browser or the probe before you call it down.
 
 ## Checklist
 

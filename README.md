@@ -4,15 +4,16 @@ Aegis is a Claude skill that makes Claude build websites with security already b
 
 Without Aegis, Claude writes code that works but can forget security steps. With Aegis, Claude follows the same security checklist every time.
 
-> **Status:** v2.0 (December 2026). The scan scripts are tested on sample projects with planted bugs. Side-by-side tests on real projects (with and without Aegis) are next.
+> **Status:** v2.2 (December 2026). The scan and probe are tested on sample projects with planted bugs and checked on real projects for false alarms. Side-by-side tests (with and without Aegis) are next.
 
 ## What it does
 
 - **Builds features secure by default.** Ask for a login, an upload, a payment, or an admin page, and validation, permission checks, rate limits, and safe settings go in without being asked.
 - **Picks a defense level** from 1 (every website) to 5 (banks and hospitals), based on what the site holds, and says which level it applied.
 - **Audits a project.** A static scan finds risky code and config and reports each problem with the file, the line, and the fix. Every full audit ends with a scorecard of the level's checklist: done, partial, missing, can't check, or not needed.
-- **Checks a live site you own** from the outside: HTTPS, headers, cookies, exposed `.env` or `.git` files, debug pages, and secrets in public JavaScript.
-- **Ships ready-made templates:** Nginx config, Laravel middleware, Next.js CSP, Docker Compose, a GitHub Actions security pipeline, access-control tests, and an incident plan.
+- **Fits into CI.** SARIF output puts findings in GitHub's Security tab, and an `.aegisignore` file records accepted risks with a reason and an expiry date.
+- **Checks a live site you own** from the outside: HTTPS, headers, cookies, exposed `.env` or `.git` files, debug pages, secrets in public JavaScript, whether a CDN sits in front, and, for Supabase, how many rows logged-out visitors can read.
+- **Ships ready-made templates:** Nginx config, Laravel middleware, Next.js CSP, Docker Compose, a GitHub Actions security pipeline, access-control tests, backups and an audit log for Laravel, email DNS records, a privacy notice in English and Indonesian, a PP 33/2026 checklist, and an incident plan.
 - **Reports** every change with a short "Security notes" block: protected, still open, and what to do outside the code.
 
 ## Defense levels
@@ -70,11 +71,24 @@ You can also call it by name with `/aegis`, choose the level yourself ("use Aegi
 # Scan a project's code and config (exit code 1 when high findings exist)
 python ~/.claude/skills/aegis/scripts/aegis_scan.py --path .
 
-# Also run composer audit and npm audit, and save a JSON report for CI
-python ~/.claude/skills/aegis/scripts/aegis_scan.py --path . --audit --format json --out aegis-report.json
+# Also run composer audit and npm audit (shipping and dev-only packages reported apart)
+python ~/.claude/skills/aegis/scripts/aegis_scan.py --path . --audit
+
+# SARIF for GitHub's Security tab (or --format json for other CI)
+python ~/.claude/skills/aegis/scripts/aegis_scan.py --path . --format sarif --out aegis.sarif
 
 # Check a live site you own (any site that isn't local needs --authorized)
 python ~/.claude/skills/aegis/scripts/aegis_probe.py https://your-site.com --authorized
+
+# Also count the Supabase rows logged-out visitors can read (one HEAD request per table)
+python ~/.claude/skills/aegis/scripts/aegis_probe.py https://your-site.com --authorized   --supabase-url https://abc.supabase.co --anon-key <public anon key> --tables-from .
+```
+
+Accepted risks go in `.aegisignore` in the project folder, one per line. Hidden findings don't fail CI, and they count again after the date:
+
+```
+# rule | path glob | expires | reason
+laravel.idor | app/Http/Controllers/Admin/* | 2027-06-30 | admin only, every route uses can:admin
 ```
 
 ## What's inside
@@ -95,7 +109,10 @@ aegis/
 └── assets/             # templates to copy into projects
     ├── nginx/security.conf
     ├── laravel/SecurityHeaders.php, laravel/AccessControlTest.php
+    ├── laravel/backup-setup.md, laravel/activitylog-setup.md
     ├── nextjs/next.config.security.mjs, nextjs/proxy.ts
+    ├── dns/email-auth.md
+    ├── privacy/contact-form-notice.md, privacy/pp33-checklist.md
     ├── supabase/security-checks.sql
     ├── docker/docker-compose.secure.yml
     ├── ci/security.yml
@@ -112,11 +129,11 @@ Aegis loads only what a task needs:
 | Part | When it loads | About |
 |---|---|---|
 | Name and description | Always | 230 tokens |
-| SKILL.md | When a task touches security | 3,650 tokens |
-| Each guide | Only the ones the task needs | 550 to 2,550 tokens |
+| SKILL.md | When a task touches security | 3,900 tokens |
+| Each guide | Only the ones the task needs | 550 to 2,700 tokens |
 | Scan scripts | Run, never read | 0 tokens |
 
-A secure login task adds about 7,000 tokens; a full project audit about 13,500.
+A secure login task adds about 7,500 tokens; a full project audit about 14,000.
 
 ## Safety and limits
 
@@ -130,12 +147,13 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 
 ## Roadmap
 
-- **v2.1:** lighter SKILL.md, real with/without tests, default rate limits, secure feature recipes
-- **v2.2:** smarter scan (ignore file, GitHub Security tab), more templates, changelog
+- **v2.1 (rest):** lighter SKILL.md, real with/without tests, default rate limits, secure feature recipes
 - **v3:** global version with more stacks (Node, Python, WordPress), world privacy laws, global payment gateways
 
 ## Changelog
 
-- **v2.1** (in progress): audit scorecard at the end of every full audit (done, partial, missing, can't check, not needed, plus a score).
+Full details are in [CHANGELOG.md](CHANGELOG.md).
+
+- **v2.2** (2026-12-11): far fewer scan false alarms; 15 new scan checks for Laravel, Next.js, and Supabase, including secrets in git history; `.aegisignore` and SARIF; `--audit` splits shipping and dev-only packages; probe CDN and Supabase checks; the audit scorecard; 5 new templates.
 - **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates; guides for AI features, threat modeling, and security testing.
 - **v1.0** (2026-12-10): first version, `web-security-defense`.

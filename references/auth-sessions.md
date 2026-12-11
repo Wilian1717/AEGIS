@@ -8,6 +8,7 @@ Contents: passwords, login protection, sessions and cookies, tokens, password re
 - bcrypt only uses the first 72 bytes of a password; Argon2id has no such limit.
 - Length rules (NIST SP 800-63B-4): at least 15 characters when the password is the only factor, at least 8 when it is combined with MFA. OWASP ASVS 5.0 requires at least 8 and strongly recommends 15. Allow at least 64 characters, spaces, and Unicode, and never silently truncate.
 - No composition rules ("must contain a symbol") and no forced periodic changes. Force a change only when there is evidence of compromise.
+- Enforce the rules on the server. A check in the browser form is only a hint, because anyone can call the signup or password API directly. With Supabase Auth, set the minimum length in the Auth settings.
 - Block common and breached passwords: Laravel `Password::uncompromised()`, or the Have I Been Pwned range API elsewhere.
 - Allow paste so password managers work.
 

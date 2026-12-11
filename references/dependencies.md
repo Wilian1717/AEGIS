@@ -4,6 +4,8 @@ Software Supply Chain Failures entered the OWASP Top 10:2025 at #3. One hijacked
 
 - Commit lock files (`composer.lock`, `package-lock.json`, `pnpm-lock.yaml`) and install from them in CI and production (`composer install --no-dev`, `npm ci`).
 - Run `composer audit` and `npm audit` (or `pnpm audit`) regularly and in CI. Fix critical and high findings promptly, and read an advisory before deciding to ignore it.
+- Fix the packages that ship first. `npm audit --omit=dev` and `composer audit --no-dev` list only what reaches users; the rest are dev tools (linters, test runners) that still run on your machine and in CI. `aegis_scan.py --audit` reports the two groups apart.
+- Accepted risks go in `.aegisignore` (rule, path, expiry date, reason), so CI stays green without hiding the risk forever: after the date the finding counts again.
 - Turn on Dependabot or Renovate, with a short cooldown before adopting brand-new releases (Renovate `minimumReleaseAge`, Dependabot `cooldown`, pnpm `minimumReleaseAge`). Hijacked versions are usually caught and pulled within hours or days, so waiting a few days avoids most of them.
 - Before adding a package, check that it is maintained, widely used, and published by who you think (watch for typosquats), and that it is worth adding at all. A few lines of your own code beat a dependency.
 - Be wary of install scripts (`postinstall`). pnpm 10 blocks dependency build scripts unless you allow them; with npm, consider `npm ci --ignore-scripts` and allow only what needs to build.

@@ -22,6 +22,9 @@
   - Administrative fines can reach 2% of annual revenue (UU PDP Article 57).
   - The supervisory agency was still being set up as of September 2026, which doesn't pause any of these obligations.
 - If businesses use your software and your service also touches their data (cloud backups, remote dashboards, support access, error tracking), they are usually the data controllers and you are their processor. Spell out responsibilities in a written data processing agreement, and list your own sub-processors (for example Sentry or Cloudflare R2) so clients can approve them.
+- A sign-up "I agree to the Terms and Privacy Policy" checkbox needs real pages behind it. A checkbox with nothing to agree to records no informed consent and leaves people without the privacy notice the law expects.
+- Give people a way to delete their account, or at least a clear way to ask for it, and decide what happens to their data in backups and logs. An app that holds money, health, or finance data and has no deletion path is a common UU PDP gap.
+- Every form that collects personal data (contact, inquiry, booking) needs a short notice next to it: what you collect, why, how long you keep it, and who to contact. Start from `assets/privacy/contact-form-notice.md` (English and Indonesian), and track PP 33/2026 work with `assets/privacy/pp33-checklist.md`.
 - Mask personal data in screens and logs where the full value isn't needed, and limit exports to permitted roles, with logging.
 - Set retention periods, and delete or anonymize data you no longer need.
 - Don't copy production personal data into development or test environments without masking it.

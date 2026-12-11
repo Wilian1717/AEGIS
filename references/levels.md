@@ -124,8 +124,11 @@ Score: <done> of <items that apply> done (<percent>%). <partial> partial, <missi
 Fix first: <up to 3 Partial or Missing items, the most severe first>
 ```
 
+Before scoring, ask for what turns Can't check into real answers: the live URL (for the probe) and, on Supabase, the output of `assets/supabase/security-checks.sql`. If the owner can't give them yet, score anyway and add one line under the score: "Verified so far: code only. Can't check rows need the live URL and the policy list."
+
 Rules:
 - Only mark an item Done when you saw the evidence. "Probably fine" is Can't check, not Done.
+- When one checklist row bundles several checks (for example "auth, sessions, and lockout"), split it into one row per check, so a single gap doesn't hide the parts that are done.
 - Items that apply are every row except Not needed. Partial and Can't check count as not done, so the score can only go up when the owner confirms or fixes them.
 - Keep each row to one line, and put the long explanations in the findings above it.
 - Use the scorecard for full audits only. For a single feature or a quick check, the Security notes are enough.

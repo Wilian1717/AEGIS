@@ -18,7 +18,7 @@ Passwords, PINs, OTP codes, session IDs, tokens, API keys, full card numbers, fu
 ## Protect the logs
 
 - Logs are never web-accessible, access is restricted, and there is a retention period.
-- Audit records for money and admin actions are append-only for the app (no update or delete), so an insider can't erase their tracks. `spatie/laravel-activitylog` works for this if you also block edits to its table.
+- Audit records for money and admin actions are append-only for the app (no update or delete), so an insider can't erase their tracks. `spatie/laravel-activitylog` works for this if you also block edits to its table (setup: `assets/laravel/activitylog-setup.md`).
 - Error trackers such as Sentry: scrub personal data and secrets before events are sent.
 
 ## Alert on

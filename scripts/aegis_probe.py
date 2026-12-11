@@ -8,6 +8,11 @@ headers and CSP quality, cookie flags, CORS, debug error pages, exposed files
 (/.env, /.git, logs, backups, dev dashboards), and secrets inside the site's
 public JavaScript files.
 
+It also reports whether a CDN or proxy sits in front. With --supabase-url and
+--anon-key it counts the rows an anonymous visitor can read in each named table:
+one HEAD request per table (at most 15), using the public anon key, which returns
+a row count and no data.
+
 Only run it against sites you own or have written permission to test. Any target
 that isn't local (localhost, 127.0.0.1, *.test, *.localhost) needs --authorized.
 
@@ -16,7 +21,10 @@ Python 3.8+, standard library only.
 Usage:
   python aegis_probe.py https://your-site.com --authorized
   python aegis_probe.py http://localhost:8000
-Options: --format md|json, --out FILE, --timeout 10, --fail-on high|medium|low|none
+  python aegis_probe.py https://your-site.com --authorized \
+      --supabase-url https://abc.supabase.co --anon-key PUBLIC_ANON_KEY --tables-from .
+Options: --format md|json, --out FILE, --timeout 10, --fail-on high|medium|low|none,
+         --supabase-url URL, --anon-key KEY, --tables a,b,c, --tables-from PATH
 
 Exit code: 1 if any finding is at or above --fail-on (default: high), 2 on usage
 errors, else 0.
@@ -37,7 +45,21 @@ import urllib.parse
 import urllib.request
 
 RANK = {"high": 3, "medium": 2, "low": 1, "info": 0}
-UA = "aegis-probe/2.0 (defensive self-check of the owner's site)"
+UA = "aegis-probe/2.2 (defensive self-check of the owner's site)"
+MAX_TABLES = 15
+TABLE_RX = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+SKIP_DIRS = {"node_modules", ".next", ".git", "dist", "build", "out", "vendor", ".vercel", "coverage"}
+
+# header (lowercase) -> provider; a value of None means "any value"
+PROXY_SIGNS = [
+    ("cf-ray", None, "Cloudflare"), ("server", "cloudflare", "Cloudflare"),
+    ("x-amz-cf-id", None, "Amazon CloudFront"), ("x-vercel-id", None, "Vercel"),
+    ("x-nf-request-id", None, "Netlify"), ("x-fastly-request-id", None, "Fastly"),
+    ("server", "akamaighost", "Akamai"), ("x-akamai-transformed", None, "Akamai"),
+    ("x-azure-ref", None, "Azure Front Door"), ("fly-request-id", None, "Fly.io"),
+    ("x-sucuri-id", None, "Sucuri"), ("x-qc-pop", None, "QUIC.cloud"), ("server", "bunnycdn", "Bunny CDN"),
+    ("x-varnish", None, "a Varnish cache"), ("via", None, "a proxy (Via header)"),
+]
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 LOCAL_SUFFIXES = (".localhost", ".test", ".local", ".internal", ".lan", ".home.arpa")
 SESSION_COOKIE_RX = re.compile(r"sess|sid|token|auth|jwt|laravel_session|connect\.sid|phpsessid|remember", re.I)
@@ -133,13 +155,13 @@ class Probe:
     def ok(self, text):
         self.passed.append(text)
 
-    def get(self, url, headers=None, max_bytes=65536):
+    def get(self, url, headers=None, max_bytes=65536, method="GET"):
         if self.requests:
             time.sleep(self.delay)
         self.requests += 1
         h = {"User-Agent": UA, "Accept": "*/*"}
         h.update(headers or {})
-        req = urllib.request.Request(url, headers=h, method="GET")
+        req = urllib.request.Request(url, headers=h, method=method)
         try:
             resp = self.opener.open(req, timeout=self.timeout)
             body = resp.read(max_bytes)
@@ -300,6 +322,75 @@ def check_cookies(p, r, https):
             p.ok("Cookie " + name + " has Secure/HttpOnly/SameSite as needed")
 
 
+def check_proxy(p, r):
+    """A CDN in front changes what the app should trust: trustProxies('*') is only safe behind one."""
+    h = r["headers"]
+    for name, value, provider in PROXY_SIGNS:
+        got = h.get(name)
+        if got and (value is None or value in got.lower()):
+            p.add("info", "proxy.detected", "A CDN or proxy sits in front: " + provider, name + ": " + got[:60],
+                  "If the app trusts proxies (Laravel trustProxies), list this provider's IP ranges instead of '*', "
+                  "so visitors can't fake their IP.")
+            return
+    p.add("info", "proxy.none", "No CDN or proxy seen in the response headers", None,
+          "If the code trusts every proxy (Laravel trustProxies(at: '*')), remove that: with nothing in front, visitors "
+          "can send a fake X-Forwarded-For and skip IP-based limits. Some proxies hide themselves, so ask the host if unsure.")
+
+
+def tables_from_code(path):
+    """Table names used with supabase.from('name') in JS and TS files (storage buckets are skipped)."""
+    import os
+    names = []
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for fn in filenames:
+            if not fn.endswith((".js", ".jsx", ".ts", ".tsx", ".mjs", ".vue", ".svelte")):
+                continue
+            try:
+                with open(os.path.join(dirpath, fn), encoding="utf-8", errors="replace") as fh:
+                    text = fh.read(1_500_000)
+            except OSError:
+                continue
+            for m in re.finditer(r"\.from\(\s*['\"]([A-Za-z_]\w*)['\"]\s*\)", text):
+                if re.search(r"storage\s*\.?\s*$", text[max(0, m.start() - 30):m.start()]):
+                    continue
+                if m.group(1) not in names:
+                    names.append(m.group(1))
+    return names
+
+
+def check_supabase(p, sb_url, key, tables):
+    """Read-only: one HEAD per table with Prefer: count=exact. Only the row count comes back, never row data."""
+    base = sb_url.rstrip("/") + "/rest/v1/"
+    if len(tables) > MAX_TABLES:
+        p.add("info", "supabase.tables-capped", "Checked the first %d of %d tables" % (MAX_TABLES, len(tables)),
+              ", ".join(tables[MAX_TABLES:])[:160], "Run again with --tables for the rest.")
+        tables = tables[:MAX_TABLES]
+    headers = {"apikey": key, "Authorization": "Bearer " + key, "Prefer": "count=exact", "Range-Unit": "items"}
+    for t in tables:
+        r = p.get(base + urllib.parse.quote(t) + "?select=*", headers, max_bytes=0, method="HEAD")
+        status = r["status"]
+        crange = (r["headers"].get("Content-Range") or "") if r["headers"] else ""
+        m = re.search(r"/(\d+)\s*$", crange)
+        if status in (200, 206) and m:
+            count = int(m.group(1))
+            if count:
+                p.add("medium", "supabase.anon-rows", "Anonymous visitors can read %d rows in %s" % (count, t),
+                      "HEAD " + base + t + " -> Content-Range " + crange,
+                      "Fine if this table is meant to be public (a product catalog). Otherwise fix its SELECT policy "
+                      "(for example using ((select auth.uid()) = user_id)) or revoke select from anon.")
+            else:
+                p.ok("Supabase %s: anonymous visitors see 0 rows (RLS hides them, or the table is empty)" % t)
+        elif status in (401, 403):
+            p.ok("Supabase %s: anonymous access is refused (%d)" % (t, status))
+        elif status == 404:
+            p.add("info", "supabase.table-missing", "Table not found in the Supabase API: " + t, None,
+                  "Check the name. A table outside the exposed schemas can't be checked this way.")
+        else:
+            p.add("info", "supabase.unchecked", "Could not check Supabase table " + t,
+                  "status %s %s" % (status, r["error"] or ""), "Check the Supabase URL and anon key.")
+
+
 def check_cors(p, base):
     origin = "https://aegis-probe-origin.example"
     r = p.get(base, {"Origin": origin}, 4096)
@@ -383,7 +474,7 @@ def check_scripts(p, base, html):
         p.ok("No secrets found in %d public JavaScript files" % len(seen))
 
 
-def run(url, timeout):
+def run(url, timeout, supabase=None):
     p = Probe(timeout)
     parsed = urllib.parse.urlparse(url)
     https = parsed.scheme == "https"
@@ -412,6 +503,7 @@ def run(url, timeout):
     if r["headers"]:
         check_headers(p, r, https)
         check_cookies(p, r, https)
+        check_proxy(p, r)
     base = final
     check_cors(p, base)
     check_exposed(p, base)
@@ -421,6 +513,8 @@ def run(url, timeout):
         if https and re.search(r"(?:src|href)=[\"']http://", body):
             p.add("low", "mixed-content", "Page loads some resources over plain HTTP", None, "Load everything over https://.")
         check_scripts(p, base, body)
+    if supabase:
+        check_supabase(p, *supabase)
     return p, final
 
 
@@ -452,6 +546,31 @@ def render_md(url, final, p):
     return "\n".join(out) + "\n"
 
 
+def supabase_args(args):
+    """Returns ((url, key, tables), None) or (None, problem)."""
+    if not (args.supabase_url and args.anon_key):
+        return None, "The Supabase check needs both --supabase-url and --anon-key."
+    sp = urllib.parse.urlparse(args.supabase_url)
+    if sp.scheme not in ("http", "https") or not sp.hostname:
+        return None, "Give the full Supabase URL, for example https://abc.supabase.co"
+    if not is_local(sp.hostname) and not args.authorized:
+        return None, "The Supabase check needs --authorized too: only check a project you own."
+    key = args.anon_key.strip()
+    m = JWT_RX.search(key)
+    if key.startswith("sb_secret_") or (m and jwt_role(m.group(1)) not in (None, "anon")):
+        return None, ("That is not the anon key. A service or secret key skips RLS, so the check would mean nothing, "
+                      "and it should never leave the server. Use the anon or publishable key.")
+    tables = [t.strip() for t in (args.tables or "").split(",") if t.strip()]
+    if args.tables_from:
+        tables += [t for t in tables_from_code(args.tables_from) if t not in tables]
+    bad = [t for t in tables if not TABLE_RX.match(t)]
+    if bad:
+        return None, "Not a table name: " + ", ".join(bad)
+    if not tables:
+        return None, "Name the tables with --tables a,b,c or --tables-from PATH."
+    return (args.supabase_url, key, tables), None
+
+
 def main():
     ap = argparse.ArgumentParser(description="Aegis live check for a website you own.")
     ap.add_argument("url")
@@ -461,6 +580,10 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--timeout", type=float, default=10)
     ap.add_argument("--fail-on", choices=["high", "medium", "low", "none"], default="high")
+    ap.add_argument("--supabase-url", help="your Supabase project URL, for the anonymous row-count check")
+    ap.add_argument("--anon-key", help="the public anon (or publishable) key; never the service_role or secret key")
+    ap.add_argument("--tables", help="comma-separated table names to check")
+    ap.add_argument("--tables-from", help="find table names in this code folder (supabase.from('name'))")
     args = ap.parse_args()
 
     url = args.url if "://" in args.url else "https://" + args.url
@@ -472,7 +595,13 @@ def main():
         print("Aegis probe only checks sites you own or have written permission to test.\n"
               "If " + parsed.hostname + " is yours, run again with --authorized.", file=sys.stderr)
         return 2
-    p, final = run(url, args.timeout)
+    supabase = None
+    if args.supabase_url or args.anon_key or args.tables or args.tables_from:
+        supabase, problem = supabase_args(args)
+        if problem:
+            print(problem, file=sys.stderr)
+            return 2
+    p, final = run(url, args.timeout, supabase)
     p.findings.sort(key=lambda f: -RANK[f["severity"]])
     if args.format == "json":
         text = json.dumps({"target": url, "final_url": final, "requests": p.requests,

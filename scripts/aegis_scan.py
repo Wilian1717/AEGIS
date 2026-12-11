@@ -10,22 +10,32 @@ fix. It only reads files and sends nothing anywhere. With --audit it also runs
 Python 3.8+, standard library only.
 
 Usage:
-  python aegis_scan.py [--path .] [--format md|json] [--out FILE] [--audit]
+  python aegis_scan.py [--path .] [--format md|json|sarif] [--out FILE] [--audit]
                        [--fail-on high|medium|low|none] [--max-per-rule 15]
+                       [--ignore-file FILE] [--no-ignore]
 
 Exit code: 1 if any finding is at or above --fail-on (default: high), else 0.
 Findings are leads to confirm in the code, not verdicts.
+
+Accepted risks go in .aegisignore in the scanned folder, one per line:
+  rule | path glob | expires (YYYY-MM-DD) | reason
+  laravel.idor | app/Http/Controllers/Admin/* | 2027-06-30 | admin only, routes use can:admin
+Hidden findings don't count for --fail-on. After the date they count again.
 """
 
 import argparse
 import base64
+import datetime
+import fnmatch
 import json
 import re
 import shutil
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
+VERSION = "2.2"
 RANK = {"high": 3, "medium": 2, "low": 1, "info": 0}
 
 SKIP_DIR_NAMES = {
@@ -62,6 +72,7 @@ class Report:
         self.files_scanned = 0
         self.stack = []
         self.notes = []
+        self.ignore = None
 
     def add(self, sev, rule, title, file=None, line=None, snippet=None, fix=None):
         self.per_rule[rule] = self.per_rule.get(rule, 0) + 1
@@ -93,15 +104,20 @@ def is_comment(line):
 # ----------------------------------------------------------------- rules ---
 
 class Rule:
+    """A regex rule. `check(match, text, info)` can look around a match and return
+    "skip" (it is safe), a (severity, title, fix) tuple (a weaker lead), or None (keep it)."""
+
     def __init__(self, rid, sev, title, pattern, fix, suffixes=None, path=None,
-                 exclude=None, require=None, flags=0, skip_comments=True):
+                 exclude=None, require=None, flags=0, skip_comments=True, skip_path=None, check=None):
         self.rid, self.sev, self.title, self.fix = rid, sev, title, fix
         self.rx = re.compile(pattern, flags)
         self.suffixes = suffixes
         self.path = re.compile(path) if path else None
+        self.skip_path = re.compile(skip_path) if skip_path else None
         self.exclude = re.compile(exclude, flags) if exclude else None
         self.require = re.compile(require, flags) if require else None
         self.skip_comments = skip_comments
+        self.check = check
 
     def applies(self, rel):
         low = rel.lower()
@@ -109,7 +125,81 @@ class Rule:
             return False
         if self.path and not self.path.search(rel):
             return False
+        if self.skip_path and self.skip_path.search(rel):
+            return False
         return True
+
+
+# Escaped output checks: these cut false alarms on output that is already safe.
+FIXED_STRINGS_RX = re.compile(r"""^\s*(?:'[^'\\]*'|"[^"\\$]*")(?:\s*\.\s*(?:'[^'\\]*'|"[^"\\$]*"))*\s*$""")
+ESCAPE_CALL_RX = re.compile(r"(?<![\w$>:])e\(|htmlspecialchars\(")
+TESTS_PATH = r"(^|/)tests?/"
+
+
+def escaped_where_assigned(text, var, key):
+    """True when $var (or its 'key' entry) is built with e() where it is assigned in the same file."""
+    for m in re.finditer(r"\$" + re.escape(var) + r"\s*=(?![=>])", text):
+        end = text.find(";", m.end())
+        stmt = text[m.end(): end if end != -1 else len(text)]
+        if key:
+            if re.search(r"['\"]" + re.escape(key) + r"['\"]\s*=>\s*(?:nl2br\(\s*)?e\(", stmt):
+                return True
+        elif re.match(r"\s*(?:nl2br\(\s*)?e\(", stmt):
+            return True
+    return False
+
+
+def blade_check(m, text, info):
+    expr = m.group(1).strip()
+    if FIXED_STRINGS_RX.match(expr) or re.match(r"(?:nl2br\(\s*)?e\(", expr):
+        return "skip"
+    if re.match(r"\$\w+(?:->\w+)+$", expr):
+        if info.get("purifier"):
+            return ("low", "Unescaped Blade output in a project that uses HTML Purifier",
+                    "Check that this field is cleaned with clean() when it is saved, or clean it here with {!! clean($value) !!}.")
+        return None
+    v = re.match(r"\$(\w+)((?:\[[^\]]*\])*)$", expr)
+    if v:
+        keys = re.findall(r"\[\s*['\"](\w+)['\"]\s*\]", v.group(2))
+        return "skip" if escaped_where_assigned(text, v.group(1), keys[-1] if keys else None) else None
+    c = re.match(r"\$(\w+)\s*\(", expr)
+    if c:
+        d = re.search(r"\$" + re.escape(c.group(1)) + r"\s*=\s*(?:static\s+)?(?:function|fn)\b", text)
+        if d and ESCAPE_CALL_RX.search(text, d.end(), d.end() + 800):
+            return ("low", "Unescaped Blade output from a helper that escapes",
+                    "The helper calls e(). Check that it escapes every part of its input before it adds any HTML.")
+        return None
+    if ESCAPE_CALL_RX.search(expr):
+        return ("low", "Unescaped Blade output built from escaped parts",
+                "Check that every part is passed through e() before it is joined with HTML.")
+    return None
+
+
+def csp_check(m, text, info):
+    """'unsafe-inline' is ignored by modern browsers when the directive also has a nonce, a hash, or strict-dynamic."""
+    stop = re.search(r"[;\n\"`]", text[m.end(): m.end() + 400])
+    directive = text[m.start(): m.end() + (stop.start() if stop else 0)]
+    if re.search(r"'nonce-|'sha(?:256|384|512)-|'strict-dynamic'", directive):
+        return "skip"
+    return None
+
+
+def xhtml_check(m, text, info):
+    q = re.match(r"\s*([\"'])(.*?)\1", text[m.end(): m.end() + 300], re.S)
+    if not q:
+        return None
+    ident = re.search(r"([A-Za-z_$][\w$]*)\s*$", q.group(2).strip())
+    if not ident:
+        return None
+    name = re.escape(ident.group(1))
+    # Defined in the same file only as fixed strings, for example  privacyNote: 'By sending...'
+    defs = re.findall(r"(?<![\w$.\-])" + name + r"\s*:\s*(\S)", text)
+    if defs and all(ch in "'\"" for ch in defs):
+        return "skip"
+    # Built on the server with e(), for example  'title' => e($slide->title), then passed in with @js()
+    if re.search(r"['\"]" + name + r"['\"]\s*=>\s*(?:nl2br\(\s*)?e\(", text):
+        return "skip"
+    return None
 
 
 SQL_RAW = (r"(?:DB::(?:raw|statement|select|selectOne|insert|update|delete|unprepared)"
@@ -119,8 +209,8 @@ RULES = [
     # PHP and Laravel
     Rule("php.raw-blade", "medium", "Unescaped Blade output {!! !!}", r"\{!!(.*?)!!\}",
          "Use {{ }} for text. If HTML is truly needed, clean it first with HTML Purifier (mews/purifier).",
-         suffixes=BLADE_SUFFIXES,
-         exclude=r"\{!!\s*(?:csrf_field|method_field|__\(|trans\(|trans_choice\(|\$slot\b|\$attributes\b|config\(|asset\(|url\(|route\(|json_encode\(|Js::from|nl2br\(\s*e\()"),
+         suffixes=BLADE_SUFFIXES, check=blade_check,
+         exclude=r"\{!!\s*(?:csrf_field|method_field|__\(|trans\(|trans_choice\(|\$slot\b|\$attributes\b|config\(|asset\(|url\(|route\(|json_encode\(|Js::from|nl2br\(\s*e\(|clean\(|Purifier::clean\()"),
     Rule("php.sql-interp", "high", "SQL built from a string with a variable",
          SQL_RAW + r'\s*\(\s*"[^"]*\$[A-Za-z_{]',
          "Use bindings: DB::select('... where id = ?', [$id]) or whereRaw('total > ?', [$min]). Map column names through an allowlist.",
@@ -163,7 +253,7 @@ RULES = [
     Rule("php.public-disk", "low", "File stored on the public disk",
          r"Storage::disk\(\s*['\"]public['\"]\s*\)|->storePublicly(?:As)?\(",
          "Keep receipts, IDs, and personal files on the private local disk and serve them through an authorizing controller.",
-         suffixes=PHP_SUFFIXES),
+         suffixes=PHP_SUFFIXES, skip_path=TESTS_PATH),
     Rule("php.weak-random", "medium", "Predictable random value used for a secret",
          r"(?:\b(?:rand|mt_rand|uniqid|str_shuffle|lcg_value)\s*\(.*(?:token|otp|pin|code|password|secret|reset))"
          r"|(?:(?:token|otp|pin|code|password|secret|reset).*\b(?:rand|mt_rand|uniqid|str_shuffle|lcg_value)\s*\()",
@@ -176,7 +266,7 @@ RULES = [
          suffixes=PHP_SUFFIXES, path=r"(^|/)config/session\.php$"),
     Rule("html.alpine-x-html", "medium", "Alpine x-html renders raw HTML", r"\bx-html\s*=",
          "Use x-text, or sanitize with DOMPurify before using x-html.",
-         suffixes=(".php", ".html", ".htm", ".js", ".ts", ".vue")),
+         suffixes=(".php", ".html", ".htm", ".js", ".ts", ".vue"), check=xhtml_check),
     # JavaScript and TypeScript
     Rule("js.dangerous-html", "medium", "React raw HTML (dangerouslySetInnerHTML)", r"dangerouslySetInnerHTML",
          "Pass the HTML through DOMPurify.sanitize() first, or render it as text.", suffixes=JS_SUFFIXES),
@@ -204,11 +294,14 @@ RULES = [
          "Allow only the algorithm you sign with, for example ['HS256'] or ['RS256'].", suffixes=JS_SUFFIXES, flags=re.I),
     Rule("next.images-wildcard", "medium", "Next.js image optimizer accepts any host", r"hostname\s*:\s*['\"]\*\*['\"]",
          "List exact hosts in images.remotePatterns.", path=r"(^|/)next\.config\.[cm]?[jt]s$"),
-    # Any file, including env files
-    Rule("env.public-secret", "high", "Secret exposed through a public env variable",
-         r"\b(?:NEXT_PUBLIC|VITE|PUBLIC|EXPO_PUBLIC|REACT_APP)_[A-Z0-9_]*(?:SECRET|SERVICE_ROLE|PRIVATE|PASSWORD|SERVER_KEY)[A-Z0-9_]*",
-         "Variables with these prefixes are bundled into the browser. Rename without the prefix and use them only in server code.",
-         skip_comments=False),
+    # Headers set in code or server config
+    Rule("csp.unsafe-inline", "medium", "CSP allows inline scripts ('unsafe-inline' in script-src)",
+         r"script-src\b[^;\n\"`]*'unsafe-inline'",
+         "Use a nonce or hashes and drop 'unsafe-inline', or injected scripts still run. For Laravel with Vite see "
+         "assets/laravel/SecurityHeaders.php, for Next.js see assets/nextjs/proxy.ts.",
+         suffixes=PHP_SUFFIXES + JS_SUFFIXES + (".conf", ".htaccess", ".toml", ".json", ".yml", ".yaml"),
+         skip_path=TESTS_PATH, check=csp_check),
+    # Secret-sounding public env variables are a project-level check: see check_public_env().
 ]
 
 
@@ -300,6 +393,10 @@ def is_example_env(name):
     return any(w in low for w in ("example", "sample", "dist", "template", "defaults"))
 
 
+SECURITY_SWITCH_RX = re.compile(r"RATE_?LIMIT|THROTTL|CAPTCHA|TURNSTILE|HONEYPOT|CSRF|TWO_FACTOR|2FA|MFA|CSP|HSTS"
+                                r"|FORCE_HTTPS|SECURITY_HEADERS")
+
+
 def check_env_file(rel, text, rep, is_laravel):
     env = parse_env(text)
     name = Path(rel).name.lower()
@@ -323,7 +420,19 @@ def check_env_file(rel, text, rep, is_laravel):
     if is_prod and env.get("APP_URL", "").startswith("http://") and "localhost" not in env.get("APP_URL", ""):
         rep.add("medium", "env.app-url-http", "APP_URL uses http:// in production", rel, env_line(text, "APP_URL"),
                 "APP_URL=" + env["APP_URL"], "Use https:// so generated links and redirects stay on HTTPS.")
-    public_prefixes = ("NEXT_PUBLIC_", "VITE_", "PUBLIC_", "EXPO_PUBLIC_", "REACT_APP_")
+    for key, value in env.items():
+        v = value.strip().strip("'\"").lower()
+        off = v in ("false", "off", "no", "disabled") or (v == "0" and re.search(r"_(?:ENABLED?|ON|ACTIVE)$", key))
+        if off and SECURITY_SWITCH_RX.search(key):
+            n = env_line(text, key)
+            if is_prod:
+                rep.add("medium", "env.security-switch-off", "Security switch turned off in a production env file: " + key,
+                        rel, n, key + "=" + value, "Turn it back on, or remove the line so the safe default applies.")
+            else:
+                rep.add("info", "env.security-switch-off", "Security switch turned off: " + key + " (fine only on your own machine)",
+                        rel, n, key + "=" + value,
+                        "Make sure the production env file turns it on, or leaves it out so the safe default applies.")
+    public_prefixes = ("NEXT_PUBLIC_", "NUXT_PUBLIC_", "VITE_", "PUBLIC_", "EXPO_PUBLIC_", "REACT_APP_")
     for key, value in env.items():
         if not key.startswith(public_prefixes):
             continue
@@ -401,7 +510,8 @@ def read_text(p):
 # ------------------------------------------------------- project checks ---
 
 def detect_stack(root, rep):
-    info = {"laravel": False, "next": False, "supabase": False, "fortify": False, "composer": None, "package": None}
+    info = {"laravel": False, "next": False, "supabase": False, "fortify": False, "purifier": False,
+            "composer": None, "package": None}
     composer = read_json(root / "composer.json") if (root / "composer.json").exists() else None
     package = read_json(root / "package.json") if (root / "package.json").exists() else None
     info["composer"], info["package"] = composer, package
@@ -409,6 +519,10 @@ def detect_stack(root, rep):
         req = {**(composer.get("require") or {}), **(composer.get("require-dev") or {})}
         info["laravel"] = "laravel/framework" in req or (root / "artisan").exists()
         info["fortify"] = "laravel/fortify" in req
+        # HTML Purifier counts only when app code really calls clean(), not just when it is installed.
+        if "mews/purifier" in req and (root / "app").is_dir():
+            info["purifier"] = any(re.search(r"(?<![\w>$])clean\(|Purifier::clean\(", read_text(p) or "")
+                                   for p in (root / "app").rglob("*.php"))
         version = req.get("laravel/framework")
         lock = read_json(root / "composer.lock") if (root / "composer.lock").exists() else None
         if lock:
@@ -422,6 +536,7 @@ def detect_stack(root, rep):
         rep.stack.append("Laravel")
     if package:
         deps = {**(package.get("dependencies") or {}), **(package.get("devDependencies") or {})}
+        info["js_deps"] = deps
         lock = read_json(root / "package-lock.json") if (root / "package-lock.json").exists() else None
 
         def ver(name):
@@ -502,6 +617,104 @@ def check_public_files(root, tracked, rep):
                             "Delete it; it reveals server paths, versions, and environment variables.")
 
 
+PUBLIC_ENV_NAME_RX = re.compile(r"\b(?:NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|PUBLIC)_[A-Z0-9_]+\b")
+STRONG_SECRET_RX = re.compile(r"(?:^|_)(?:SECRET|PRIVATE|PASS|PASSWORD|PASSWD|PWD)(?:_|$)|SERVICE_ROLE|SERVER_KEY")
+TOKEN_NAME_RX = re.compile(r"(?:^|_)TOKEN(?:_|$)")
+PUBLIC_TOKEN_OK_RX = re.compile(r"ANON_KEY|PUBLISHABLE|SITE_KEY|PUBLIC_KEY|MAPBOX")
+PUBLIC_ENV_FIX = ("Bundlers put every public-prefixed variable the code uses into the JavaScript sent to browsers, "
+                  "so treat this value as public. Move the check or call to the server, rename the variable without "
+                  "the public prefix, and rotate the value.")
+
+
+def public_env_kind(name):
+    m = re.match(r"(?:NEXT_PUBLIC|NUXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|PUBLIC)_(.+)$", name)
+    if not m:
+        return None
+    rest = m.group(1)
+    if STRONG_SECRET_RX.search(rest):
+        return "secret"
+    if TOKEN_NAME_RX.search(rest) and not PUBLIC_TOKEN_OK_RX.search(rest):
+        return "token"
+    return None
+
+
+def bundled_code(rel):
+    """Files a bundler may ship to the browser (test files are not shipped)."""
+    low = rel.lower()
+    return low.endswith(JS_SUFFIXES + (".html",)) and not re.search(TESTS_PATH, low) \
+        and not re.search(r"(^|/)__tests__/|\.(?:test|spec)\.", low)
+
+
+def check_public_env(env_files, files, rep):
+    """Secret-sounding names with a public prefix. Returns the names the code uses now."""
+    uses = {}
+    for rel, text in files:
+        if not bundled_code(rel):
+            continue
+        lines = text.splitlines()
+        for m in PUBLIC_ENV_NAME_RX.finditer(text):
+            n = line_of(text, m.start())
+            if public_env_kind(m.group(0)) and not is_comment(lines[n - 1] if n <= len(lines) else ""):
+                uses.setdefault(m.group(0), (rel, n, lines))
+    defined = {}
+    for rel, text in env_files:
+        for key in parse_env(text):
+            if public_env_kind(key) and key not in defined:
+                defined[key] = (rel, env_line(text, key))
+    for name, (rel, n, lines) in sorted(uses.items()):
+        if public_env_kind(name) == "secret":
+            rep.add("high", "env.public-secret", "Secret-sounding public variable used in code: " + name, rel, n,
+                    snippet(lines, n), PUBLIC_ENV_FIX)
+        else:
+            rep.add("medium", "env.public-secret", "Token with a public prefix used in code: " + name, rel, n,
+                    snippet(lines, n), "Check this token is meant to be public, like a Mapbox public token. "
+                    "If it grants any access, move it to the server and rotate it.")
+    for name, (rel, n) in sorted(defined.items()):
+        if name in uses:
+            continue
+        if public_env_kind(name) == "secret":
+            rep.add("medium", "env.public-secret", "Secret-sounding variable with a public prefix: " + name, rel, n,
+                    name + "=...", "The code doesn't use it now, so it is not in the bundle, but one line of code would "
+                    "publish it. Delete it or rename it without the public prefix. If it was used before, rotate it.")
+        else:
+            rep.add("low", "env.public-secret", "Token with a public prefix: " + name, rel, n, name + "=...",
+                    "Check this token is meant to be public. If it grants any access, rename it without the public prefix.")
+    return set(uses)
+
+
+def check_git_history(root, tracked, used_now, rep):
+    """A secret-sounding public variable that browser code used in an old commit was public while that code was live."""
+    if tracked is None or not (root / ".git").exists():
+        return
+    found = {}
+    for pattern in ("PUBLIC_", "VITE_", "REACT_APP_"):
+        try:
+            p = subprocess.run(["git", "log", "--all", "-p", "--unified=0", "--no-color", "--no-ext-diff",
+                                "--date=short", "--format=@@commit %h %ad", "-G", pattern],
+                               cwd=str(root), capture_output=True, timeout=60)
+        except Exception:
+            return
+        if p.returncode != 0:
+            continue
+        commit, path = None, None
+        for line in p.stdout.decode("utf-8", "replace").splitlines():
+            if line.startswith("@@commit "):
+                commit = line.split()[1:3]
+            elif line.startswith("+++ "):
+                path = line[6:] if line.startswith("+++ b/") else None
+            elif line.startswith("+") and path and commit and bundled_code(path):
+                for m in PUBLIC_ENV_NAME_RX.finditer(line):
+                    name = m.group(0)
+                    if public_env_kind(name) == "secret" and name not in used_now:
+                        # git log lists newest first, so the last hit is the commit that first added it
+                        found[name] = (commit[0], commit[1] if len(commit) > 1 else "?", path)
+    for name, (h, date, path) in sorted(found.items()):
+        rep.add("high", "git.public-secret-history", "Secret-sounding public variable was used in code in an old commit: " + name,
+                path, None, "added in commit %s (%s)" % (h, date),
+                "While that code was live, the value was in the JavaScript sent to browsers, and old deployments may still "
+                "serve it. Treat it as leaked: rotate it, remove it from env files, and delete old deployments.")
+
+
 def check_git_env(root, tracked, rep):
     env_files = [p for p in root.iterdir() if p.is_file() and is_env_name(p.name.lower())]
     real = [p for p in env_files if not is_example_env(p.name)]
@@ -521,9 +734,23 @@ def check_git_env(root, tracked, rep):
                     "Add .env (and .env.*, keeping .env.example) to .gitignore.")
 
 
+PASSWORD_PARAM_RX = re.compile(r"\b(?:\w+_)?(?:pass|password|passwd|passcode|pwd|pin|secret)\b\s+(?:text|varchar|character|char)\b", re.I)
+PERM_SQL_RX = re.compile(r"auth\.(?:uid|jwt|role)\s*\(|request\.jwt\.claims|\bhas_role\b|\bis_admin\b"
+                         r"|raise\s+exception|if\s+not\s+[\w.]+\s*\(", re.I)
+
+
+def sql_anon_callable(name, all_sql):
+    """Supabase lets anon run new public functions unless execute is revoked, so assume yes unless revoked."""
+    n = r"(?:\"?\w+\"?\.)?\"?" + re.escape(name) + r"\b"
+    granted = re.search(r"grant\s+[^;]*\bon\s+function\s+" + n + r"[^;]*\bto\b[^;]*\b(?:anon|public)\b", all_sql, re.I)
+    revoked = re.search(r"revoke\s+[^;]*\bon\s+function\s+" + n + r"[^;]*\bfrom\b[^;]*\b(?:anon|public)\b", all_sql, re.I)
+    return bool(granted) or not revoked
+
+
 def check_sql(sql_files, info, rep):
     if not info.get("supabase") or not sql_files:
         return
+    all_sql = "\n".join(t for _, t in sql_files)
     tables, rls = {}, set()
     create_rx = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?(?:\"?(\w+)\"?\.)?\"?(\w+)\"?", re.I)
     rls_rx = re.compile(r"alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:\"?(\w+)\"?\.)?\"?(\w+)\"?\s+enable\s+row\s+level\s+security", re.I)
@@ -544,13 +771,30 @@ def check_sql(sql_files, info, rep):
             n = line_of(text, starts[i])
             if re.match(r"create\s+(?:or\s+replace\s+)?function", head):
                 if re.search(r"security\s+definer", chunk, re.I):
+                    sig = re.match(r"create\s+(?:or\s+replace\s+)?function\s+(?:\"?\w+\"?\.)?\"?(\w+)\"?\s*\(([^)]*)", chunk, re.I)
+                    fname = sig.group(1) if sig else ""
+                    pw_anon = bool(sig and PASSWORD_PARAM_RX.search(sig.group(2)) and sql_anon_callable(fname, all_sql))
+                    if pw_anon:
+                        rep.add("medium", "sql.definer-password-anon", "Password-checking function that anyone can call",
+                                rel, n, snippet(lines, n),
+                                "Anyone with the public anon key can call it as often as they like, so a shared password "
+                                "can be guessed, and Supabase has no rate limit on RPC calls. Use a Supabase login instead, "
+                                "put an admin role in app_metadata, check it with auth.jwt() inside the function, and grant "
+                                "execute to authenticated only.")
                     if not re.search(r"set\s+search_path", chunk, re.I):
                         rep.add("high", "sql.definer-search-path", "SECURITY DEFINER function without a fixed search_path",
                                 rel, n, snippet(lines, n),
                                 "Add SET search_path = '' and schema-qualify names; definer functions bypass RLS.")
-                    else:
-                        rep.add("low", "sql.definer", "SECURITY DEFINER function (bypasses RLS)", rel, n, snippet(lines, n),
-                                "Check permissions inside it, and revoke execute from anon and public if they shouldn't call it.")
+                    elif not pw_anon:
+                        if re.search(r"returns\s+trigger\b", chunk, re.I):
+                            rep.add("info", "sql.definer", "SECURITY DEFINER trigger function", rel, n, snippet(lines, n),
+                                    "Triggers can't be called through the API. Keep the search_path fixed and the body short.")
+                        elif PERM_SQL_RX.search(chunk) and not sql_anon_callable(fname, all_sql):
+                            rep.add("info", "sql.definer", "SECURITY DEFINER function with a permission check", rel, n,
+                                    snippet(lines, n), "It fixes search_path, checks permission inside, and anon can't call it. Keep it that way.")
+                        else:
+                            rep.add("low", "sql.definer", "SECURITY DEFINER function (bypasses RLS)", rel, n, snippet(lines, n),
+                                    "Check permissions inside it, and revoke execute from anon and public if they shouldn't call it.")
             elif re.match(r"create\s+(?:or\s+replace\s+)?view", head):
                 stmt = chunk.split(";", 1)[0]
                 if not re.search(r"security_invoker", stmt, re.I):
@@ -641,6 +885,8 @@ USE_CLIENT_RX = re.compile(r"^\s*['\"]use client['\"]", re.M)
 USE_SERVER_RX = re.compile(r"['\"]use server['\"]")
 AUTH_JS_RX = re.compile(r"getUser\(|getClaims\(|\bauth\(\)|verifySession|requireUser|requireAuth|currentUser|"
                         r"getServerSession|getSession\(|requireAdmin|checkPermission|authorize|requireRole")
+CLIENT_PW_RULE_RX = re.compile(r"\b\w*password\w*\.length\s*(?:>=|>|<=|<)\s*\d+|/\[A-Z\]/\.test\(\s*\w*password", re.I)
+HEAD_COUNT_RX = re.compile(r"count\s*:\s*['\"]exact['\"]")
 VALID_JS_RX = re.compile(r"\.parse\(|safeParse\(|\bz\.|from ['\"]zod['\"]|valibot|\byup\b|validate\(")
 
 
@@ -664,6 +910,19 @@ def check_js_structure(rel, text, info, rep):
         n = line_of(text, m.start())
         rep.add("high", "supabase.service-role-client", "Service role key referenced in client code", rel, n,
                 snippet(lines, n), "The service_role key bypasses RLS. Use it only in server code with server-only env vars.")
+    if is_client and re.search(r"\.auth\.(?:signUp|updateUser)\s*\(", text):
+        m = CLIENT_PW_RULE_RX.search(text)
+        if m:
+            n = line_of(text, m.start())
+            rep.add("info", "supabase.client-password-rules", "Password rules are checked only in the browser", rel, n,
+                    snippet(lines, n), "Anyone can call Supabase Auth directly and skip this check. Set the minimum length "
+                    "(and leaked-password protection) in the Supabase Auth settings. NIST prefers length over character rules.")
+    if is_client and "admin" in low and HEAD_COUNT_RX.search(text) and re.search(r"head\s*:\s*true", text):
+        m = HEAD_COUNT_RX.search(text)
+        n = line_of(text, m.start())
+        rep.add("info", "supabase.admin-count-anon", "Admin page counts rows straight from the browser", rel, n,
+                snippet(lines, n), "With correct RLS this count shows 0 or only the admin's own rows, which looks like a bug. "
+                "Don't fix it by opening the table. Count in an admin-only RPC or server code instead.")
     if re.search(r"(?:require\(\s*|from\s+)['\"](?:node:)?child_process['\"]", text):
         for m in re.finditer(r"\bexec(?:Sync)?\s*\(", text):
             n = line_of(text, m.start())
@@ -682,25 +941,271 @@ def check_js_structure(rel, text, info, rep):
                     snippet(lines, n), "Validate every argument with zod (or similar) inside each action.")
 
 
-FIND_BY_ID_RX = re.compile(r"\b[A-Z]\w*::(?:find|findOrFail|findOr|findMany)\s*\(\s*\$")
+FIND_BY_ID_RX = re.compile(r"\b[A-Z]\w*::(?:find|findOrFail|findOr|findMany)\s*\(\s*\$\w+(?:\[\s*['\"](\w+)['\"]\s*\])?")
 AUTH_PHP_RX = re.compile(
     r"authorize\s*\(|Gate::|->can\s*\(|->cannot\s*\(|['\"]can:|authorizeResource|->user\(\)->\w+\(\)|auth\(\)->user\(\)->\w+\(\)"
     r"|Auth::user\(\)->\w+\(\)|whereBelongsTo|where\(\s*['\"](?:user_id|owner_id|tenant_id|team_id|restaurant_id|branch_id|company_id)['\"]")
+
+
+TRUST_ALL_RX = re.compile(r"trustProxies\(\s*at:\s*['\"]\*{1,2}['\"]|\$proxies\s*=\s*['\"]\*{1,2}['\"]"
+                          r"|['\"]proxies['\"]\s*=>\s*['\"]\*{1,2}['\"]")
+IP_USE_RX = re.compile(r"->ip\(\)|throttle:|RateLimiter::|Limit::per")
+OPTIONAL_CHECK_RX = re.compile(r"if\s*\(\s*!?\s*config\(\s*['\"]([\w.\-]+)['\"]")
+SECURITY_CALL_RX = re.compile(r"RateLimiter::|siteverify|recaptcha|turnstile|hcaptcha|captcha|->throttle", re.I)
+IDENTITY_RX = r"(?:email|username|user_name|phone|account)"
+
+
+def check_proxies_and_limits(php, rep):
+    app = [(rel, t) for rel, t in php if not re.search(TESTS_PATH, rel)]
+    uses_ip = any(IP_USE_RX.search(t) for _, t in app)
+    for rel, text in app:
+        m = TRUST_ALL_RX.search(text)
+        if m:
+            n = line_of(text, m.start())
+            rep.add("medium" if uses_ip else "low", "laravel.trust-all-proxies",
+                    "Every proxy is trusted, so visitors can fake their IP", rel, n, snippet(text.splitlines(), n),
+                    "If no CDN or load balancer sits in front, remove trustProxies(at: '*'). If one does, list its IP ranges "
+                    "instead of '*'. Otherwise anyone can send X-Forwarded-For and reset every IP-based limit.")
+    for rel, text in app:
+        lines, seen = text.splitlines(), set()
+        # Server code only: a view that loads a CAPTCHA widget when a key is set is not the check itself.
+        server_code = rel.startswith(("app/", "routes/")) and not rel.endswith(BLADE_SUFFIXES)
+        for m in (OPTIONAL_CHECK_RX.finditer(text) if server_code else ()):
+            key = m.group(1)
+            window = text[m.end(): m.end() + 500]
+            if key in seen or not (SECURITY_CALL_RX.search(window) or re.search(r"rate_?limit|captcha|turnstile|throttl", key, re.I)):
+                continue
+            seen.add(key)
+            n = line_of(text, m.start())
+            rep.add("info", "laravel.optional-security-check", "Security check runs only when a setting is on: " + key,
+                    rel, n, snippet(lines, n),
+                    "Make sure production sets " + key + ". Safer: fail closed, so a missing setting blocks the request "
+                    "(for CAPTCHA) or falls back to a default limit.")
+        if not re.search(r"RateLimiter::|Limit::per", text) or not re.search(r"login|attempt", text, re.I):
+            continue
+        combined = user_only = ip_only = None
+        for i, ln in enumerate(lines, 1):
+            has_ip = "->ip()" in ln
+            has_id = re.search(IDENTITY_RX, ln, re.I)
+            is_key = re.search(r"->by\(|RateLimiter::\w+\(|\$\w*key\w*\s*=|throttleKey", ln, re.I)
+            if has_ip and has_id and combined is None:
+                combined = i
+            elif is_key and has_id and not has_ip:
+                user_only = i
+            elif is_key and has_ip and not has_id:
+                ip_only = i
+        if combined and not (user_only or ip_only):
+            rep.add("low", "laravel.login-key-combined", "Login limit counts username and IP together", rel, combined,
+                    snippet(lines, combined),
+                    "An attacker with many IPs gets fresh tries on one account. Keep this limit and add a second, looser "
+                    "one per username, for example 20 failed tries per hour.")
+
+
+def check_htaccess(files, rep):
+    for rel, text in files:
+        if rel == "public/.htaccess" and not re.search(r"%\{HTTPS\}|X-Forwarded-Proto|%\{SERVER_PORT\}|https://%\{HTTP_HOST\}",
+                                                       text, re.I):
+            rep.add("info", "laravel.htaccess-no-https", "public/.htaccess has no HTTP to HTTPS redirect", rel, 1, None,
+                    "Turn on Force HTTPS in your hosting panel, or add after RewriteEngine On: "
+                    "RewriteCond %{HTTPS} !=on and RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]. "
+                    "Skip this if a CDN or the server config already redirects.")
+
+
+def php_code_marks(text):
+    """Positions of ; { } outside PHP strings and comments, plus the {...} pairs."""
+    marks, pairs, stack = [], {}, []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in "'\"":
+            i += 1
+            while i < n and text[i] != c:
+                i += 2 if text[i] == "\\" else 1
+        elif (c == "/" and text[i + 1:i + 2] == "/") or (c == "#" and text[i + 1:i + 2] != "["):
+            j = text.find("\n", i)
+            i = n if j == -1 else j
+        elif c == "/" and text[i + 1:i + 2] == "*":
+            j = text.find("*/", i + 2)
+            i = n if j == -1 else j + 1
+        elif c in ";{}":
+            marks.append(i)
+            if c == "{":
+                stack.append(i)
+            elif c == "}" and stack:
+                pairs[stack.pop()] = i
+        i += 1
+    return marks, pairs
+
+
+ADMIN_PREFIX_RX = re.compile(r"""(?:->|::)prefix\(\s*['"]/?admin\b[^'"]*['"]\s*\)|['"]prefix['"]\s*=>\s*['"]/?admin\b""")
+MIDDLEWARE_ARGS_RX = re.compile(r"""middleware\(\s*(\[[^\]]*\]|[^)]*)\)|['"]middleware['"]\s*=>\s*(\[[^\]]*\]|['"][^'"]*['"])""")
+AUTH_MW_WORDS_RX = re.compile(r"auth|admin|can:|role|permission|ensure|staff|filament", re.I)
+
+
+def has_auth_middleware(chunk):
+    return any(AUTH_MW_WORDS_RX.search(m.group(1) or m.group(2) or "") for m in MIDDLEWARE_ARGS_RX.finditer(chunk))
+
+
+def controllers_protect_themselves(body, php_by_name):
+    """True when every controller named in the group sets auth middleware itself."""
+    names = set(re.findall(r"\b(\w+Controller)::class", body))
+    if not names:
+        return False
+    for name in names:
+        text = php_by_name.get(name + ".php")
+        if not text or not re.search(r"""middleware\([^)]*['"](?:auth|can:|role)|Middleware\(\s*['"](?:auth|can:|role)""", text):
+            return False
+    return True
+
+
+def check_admin_routes(php, rep):
+    php_by_name = {Path(rel).name: t for rel, t in php}
+    for rel, text in php:
+        if not (rel.startswith("routes/") or rel in ("bootstrap/app.php",) or rel.startswith("app/Providers/")):
+            continue
+        marks, pairs = php_code_marks(text)
+        for m in ADMIN_PREFIX_RX.finditer(text):
+            p = m.start()
+            start = max([x for x in marks if x < p] or [0])
+            after = [x for x in marks if x > m.end()]
+            end = after[0] if after else len(text)
+            chain = text[start:end]
+            if has_auth_middleware(chain):
+                continue
+            # An outer group with auth middleware protects everything inside it.
+            protected = False
+            for o, c in pairs.items():
+                if o < p < c:
+                    head_start = max([x for x in marks if x < o] or [0])
+                    if has_auth_middleware(text[head_start:o]):
+                        protected = True
+                        break
+            if protected:
+                continue
+            body = text[end:pairs[end]] if end in pairs else ""
+            loaded = re.search(r"base_path\(\s*['\"]([^'\"]+\.php)['\"]", chain)
+            if loaded:
+                body += php_by_name.get(Path(loaded.group(1)).name, "")
+            if has_auth_middleware(body) or controllers_protect_themselves(body, php_by_name):
+                continue
+            n = line_of(text, p)
+            rep.add("medium", "laravel.admin-routes-no-auth", "Admin route group with no visible auth middleware",
+                    rel, n, snippet(text.splitlines(), n),
+                    "Add ->middleware(['auth', 'can:admin']) (or your admin middleware) to the group, or check that every "
+                    "controller in it requires a login. Admin URLs are easy to guess.")
+
+
+STATE_WORD_RX = re.compile(r"(?<![a-z])(delete|destroy|remove|approve|reject|activate|deactivate|toggle|publish|unpublish"
+                           r"|ban|unban|purge|logout|log-out|signout|sign-out)(?![a-z])")
+STATE_ACTION_RX = re.compile(r"""['"@](destroy|delete|remove\w*|approve|reject|activate|deactivate|toggle\w*|publish|unpublish"""
+                             r"""|ban|unban|purge|logout)['"]""", re.I)
+
+
+def check_get_routes(php, rep):
+    for rel, text in php:
+        if not rel.startswith("routes/"):
+            continue
+        lines = text.splitlines()
+        for m in re.finditer(r"Route::get\(\s*(['\"])(.*?)\1", text):
+            n = line_of(text, m.start())
+            if is_comment(lines[n - 1]):
+                continue
+            end = text.find(";", m.end())
+            stmt = text[m.start(): end if end != -1 else m.end() + 300]
+            uri, action = m.group(2).lower(), STATE_ACTION_RX.search(stmt)
+            word = STATE_WORD_RX.search(uri)
+            if not word and not action:
+                continue
+            # A page that asks "are you sure?" before a POST is fine.
+            if re.search(r"""['"@](?:confirm\w*|show\w*|edit|create|index)['"]|view\(""", stmt, re.I) and not action:
+                continue
+            what = (word.group(1) if word else action.group(1)).lower()
+            logout = what in ("logout", "log-out", "signout", "sign-out")
+            rep.add("low" if logout else "medium", "laravel.get-changes-state",
+                    "GET route that seems to change data: " + m.group(2), rel, n, snippet(lines, n),
+                    "Use Route::post (or delete, patch) with a form and @csrf. Laravel's CSRF check skips GET, so a link, "
+                    "an image tag, or a chat app's link preview can trigger this route for a logged-in user.")
+
+
+LIVEWIRE_ID_RX = re.compile(r"^[ \t]*public\s+(?:\??(?:int|string|integer)(?:\|(?:int|string|null))*\s+)?\$((?:\w*_id)|(?:\w*Id)|id)\b",
+                            re.M)
+
+
+def check_livewire_ids(php, rep):
+    for rel, text in php:
+        if "Livewire\\" not in text or not re.search(r"extends\s+Component\b", text):
+            continue
+        lines = text.splitlines()
+        for m in LIVEWIRE_ID_RX.finditer(text):
+            n = line_of(text, m.start())
+            above = "\n".join(lines[max(0, n - 4):n])
+            if re.search(r"#\[\s*(?:Locked|Url)\b", above):
+                continue
+            name = m.group(1)
+            loads = re.search(r"(?:find\w*|where\w*)\([^;]*\$this->" + re.escape(name) + r"\b", text)
+            checked = re.search(r"authorize\(|Gate::|->can\(", text)
+            sev = "medium" if loads and not checked else "low"
+            rep.add(sev, "livewire.unlocked-id", "Livewire public property holds an ID without #[Locked]: $" + name,
+                    rel, n, snippet(lines, n),
+                    "Users can change public properties from the browser. Add #[Locked] above it "
+                    "(use Livewire\\Attributes\\Locked), or store the model itself (public Post $post), which Livewire "
+                    "protects. Authorize the record in each action too.")
+
+
+def check_alpine_csp(files, info, rep):
+    """The standard Alpine build needs 'unsafe-eval', so it breaks under a strict CSP."""
+    deps = info.get("js_deps") or {}
+    texts = [(rel, t) for rel, t in files if not re.search(TESTS_PATH, rel)]
+    csp_build = "@alpinejs/csp" in deps or any("@alpinejs/csp" in t for _, t in texts)
+    std = "alpinejs" in deps or any(re.search(r"""from\s+['"]alpinejs['"]|src=["'][^"']*/alpinejs@""", t) for _, t in texts)
+    if csp_build or not std:
+        return
+    for rel, text in texts:
+        if not rel.lower().endswith(PHP_SUFFIXES + JS_SUFFIXES):
+            continue
+        for m in re.finditer(r"script-src\b([^;\n\"`]*)", text):
+            n = line_of(text, m.start())
+            lines = text.splitlines()
+            if is_comment(lines[n - 1]):
+                continue
+            if "'unsafe-eval'" in m.group(1):
+                rep.add("info", "alpine.csp-build", "CSP allows 'unsafe-eval', probably for the standard Alpine.js build", rel, n,
+                        snippet(lines, n), "Switch to the Alpine CSP build (npm install @alpinejs/csp, then import Alpine "
+                        "from '@alpinejs/csp') and drop 'unsafe-eval'. Move complex x-data logic into Alpine.data().")
+            else:
+                rep.add("low", "alpine.csp-build", "Standard Alpine.js build next to a CSP without 'unsafe-eval'", rel, n,
+                        snippet(lines, n), "The standard build needs 'unsafe-eval', so Alpine stops working once this CSP is "
+                        "enforced, and someone may 'fix' it by adding 'unsafe-eval'. Switch to the CSP build "
+                        "(npm install @alpinejs/csp, then import Alpine from '@alpinejs/csp'), and move complex x-data logic "
+                        "into Alpine.data() components.")
+            break
 
 
 def check_laravel(files, info, rep):
     if not info.get("laravel"):
         return
     php = [(rel, t) for rel, t in files if rel.endswith(".php")]
+    check_proxies_and_limits(php, rep)
+    check_htaccess(files, rep)
+    check_admin_routes(php, rep)
+    check_get_routes(php, rep)
+    check_livewire_ids(php, rep)
     for rel, text in php:
         if "/Http/Controllers/" not in "/" + rel:
             continue
         m = FIND_BY_ID_RX.search(text)
         if m and not AUTH_PHP_RX.search(text):
             n = line_of(text, m.start())
-            rep.add("medium", "laravel.idor", "Record loaded by ID with no visible ownership or permission check",
-                    rel, n, snippet(text.splitlines(), n),
-                    "Scope the query to the user ($request->user()->orders()->findOrFail($id)) or call Gate::authorize('view', $order). Check route middleware too.")
+            key = m.group(1)
+            if key and re.search(r"['\"]" + re.escape(key) + r"['\"]\s*=>[^\n]*exists:", text):
+                # A lookup of a record the input points to (a parent category, a product), checked with exists:
+                rep.add("low", "laravel.idor", "Record loaded by an ID from validated input, with no visible permission check",
+                        rel, n, snippet(text.splitlines(), n),
+                        "Fine for shared data like categories, because exists: only proves the record is real. If it belongs to a user or tenant, scope the query to them.")
+            else:
+                rep.add("medium", "laravel.idor", "Record loaded by ID with no visible ownership or permission check",
+                        rel, n, snippet(text.splitlines(), n),
+                        "Scope the query to the user ($request->user()->orders()->findOrFail($id)) or call Gate::authorize('view', $order). Check route middleware too.")
     hits = []
     for rel, text in php:
         if not rel.startswith("routes/"):
@@ -723,27 +1228,64 @@ def check_laravel(files, info, rep):
 
 # ----------------------------------------------------------------- audit ---
 
+DEV_ONLY_FIX = ("Dev-only: it doesn't ship to users, but it runs on your machine and in CI, so update it when you can. "
+                "Fix the packages that ship first.")
+
+
+def dev_level(level):
+    """A dev-only package doesn't reach users, so it ranks one step lower."""
+    return {"high": "medium", "medium": "low"}.get(level, "low")
+
+
+def composer_advisories(composer, root, no_dev):
+    cmd = [composer, "audit", "--locked", "--format=json", "--no-interaction"] + (["--no-dev"] if no_dev else [])
+    p = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, timeout=180)
+    data = json.loads(p.stdout or "{}")
+    adv = data.get("advisories") or {}
+    items = []
+    if isinstance(adv, dict):
+        for pkg, lst in adv.items():
+            for a in (lst.values() if isinstance(lst, dict) else lst):
+                items.append((pkg, (a.get("severity") or "").lower(), a.get("title") or a.get("cve") or ""))
+    return items
+
+
+def npm_vulns(npm, root, omit_dev):
+    cmd = [npm, "audit", "--json"] + (["--omit=dev"] if omit_dev else [])
+    p = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, timeout=180)
+    data = json.loads(p.stdout or "{}")
+    if "error" in data and not data.get("vulnerabilities"):
+        raise RuntimeError(str(data.get("error"))[:120])
+    return data.get("vulnerabilities") or {}
+
+
 def run_audits(root, rep):
+    """Report packages that ship to users apart from dev-only ones (linters, test tools, build tools)."""
     composer = shutil.which("composer")
     if (root / "composer.lock").exists():
         if not composer:
             rep.notes.append("composer audit skipped: composer is not installed.")
         else:
             try:
-                p = subprocess.run([composer, "audit", "--locked", "--format=json", "--no-interaction"], cwd=str(root),
-                                   capture_output=True, text=True, timeout=180)
-                data = json.loads(p.stdout or "{}")
-                adv = data.get("advisories") or {}
-                items = []
-                if isinstance(adv, dict):
-                    for pkg, lst in adv.items():
-                        for a in (lst.values() if isinstance(lst, dict) else lst):
-                            items.append((pkg, (a.get("severity") or "").lower(), a.get("title") or a.get("cve") or ""))
+                items = composer_advisories(composer, root, no_dev=False)
+                try:
+                    prod = {pkg for pkg, _, _ in composer_advisories(composer, root, no_dev=True)}
+                except Exception:
+                    prod = {pkg for pkg, _, _ in items}
+                    rep.notes.append("composer audit --no-dev failed, so every package is counted as shipping.")
                 for pkg, sev, title in items:
                     level = "high" if sev in ("critical", "high", "") else ("medium" if sev == "medium" else "low")
-                    rep.add(level, "audit.composer", "Vulnerable PHP package: " + pkg, "composer.lock", None, title[:150],
-                            "Update the package (composer update " + pkg + ") and re-run composer audit.")
-                if not items:
+                    if pkg in prod:
+                        rep.add(level, "audit.composer", "Vulnerable PHP package: " + pkg, "composer.lock", None, title[:150],
+                                "Update the package (composer update " + pkg + ") and re-run composer audit.")
+                    else:
+                        rep.add(dev_level(level), "audit.composer-dev", "Vulnerable dev-only PHP package: " + pkg,
+                                "composer.lock", None, title[:150], DEV_ONLY_FIX)
+                if items:
+                    ships = len({p for p, _, _ in items if p in prod})
+                    rep.notes.append("composer audit: %d vulnerable packages ship to users, %d are dev-only."
+                                     % (ships, len({p for p, _, _ in items}) - ships))
+                else:
                     rep.notes.append("composer audit: no known vulnerable packages.")
             except Exception as exc:
                 rep.notes.append("composer audit could not run: " + str(exc)[:120])
@@ -753,25 +1295,135 @@ def run_audits(root, rep):
             rep.notes.append("npm audit skipped: npm is not installed.")
         else:
             try:
-                p = subprocess.run([npm, "audit", "--json"], cwd=str(root), capture_output=True, text=True, timeout=180)
-                data = json.loads(p.stdout or "{}")
-                vulns = data.get("vulnerabilities") or {}
-                for name, v in vulns.items():
+                vulns = npm_vulns(npm, root, omit_dev=False)
+                try:
+                    prod = set(npm_vulns(npm, root, omit_dev=True)) if vulns else set()
+                except Exception:
+                    prod = set(vulns)
+                    rep.notes.append("npm audit --omit=dev failed, so every package is counted as shipping.")
+                for name, v in sorted(vulns.items()):
                     sev = (v.get("severity") or "").lower()
                     level = {"critical": "high", "high": "high", "moderate": "medium"}.get(sev, "low")
-                    rep.add(level, "audit.npm", "Vulnerable npm package: " + name + " (" + sev + ")", "package-lock.json",
-                            None, None, "Run npm audit fix, or update the parent package that pulls it in.")
-                if not vulns and "error" in data:
-                    rep.notes.append("npm audit could not run: " + str(data.get("error"))[:120])
-                elif not vulns:
+                    if name in prod:
+                        rep.add(level, "audit.npm", "Vulnerable npm package: " + name + " (" + sev + ")", "package-lock.json",
+                                None, None, "Run npm audit fix, or update the parent package that pulls it in.")
+                    else:
+                        rep.add(dev_level(level), "audit.npm-dev", "Vulnerable dev-only npm package: " + name + " (" + sev + ")",
+                                "package-lock.json", None, None, DEV_ONLY_FIX)
+                if vulns:
+                    ships = len([n for n in vulns if n in prod])
+                    rep.notes.append("npm audit: %d vulnerable packages ship to users (npm audit --omit=dev), %d are dev-only."
+                                     % (ships, len(vulns) - ships))
+                else:
                     rep.notes.append("npm audit: no known vulnerable packages.")
             except Exception as exc:
                 rep.notes.append("npm audit could not run: " + str(exc)[:120])
     elif (root / "package.json").exists():
-        rep.notes.append("npm audit skipped: no package-lock.json (pnpm users: run pnpm audit).")
+        rep.notes.append("npm audit skipped: no package-lock.json (pnpm users: run pnpm audit --prod).")
+
+
+# ---------------------------------------------------------------- ignore ---
+
+def read_ignore_file(path, today):
+    """Lines look like: rule | path glob | expires (YYYY-MM-DD) | reason. # starts a comment."""
+    entries, invalid = [], []
+    for i, raw in enumerate((read_text(path) or "").splitlines(), 1):
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        parts = [x.strip() for x in s.split("|")]
+        if len(parts) < 4 or not all(parts[:4]):
+            invalid.append({"line": i, "problem": "needs 4 parts: rule | path glob | expires | reason"})
+            continue
+        rule, glob, expires, reason = parts[0], parts[1], parts[2], " | ".join(parts[3:])
+        if rule.strip("*") == "":
+            invalid.append({"line": i, "problem": "name the rule; '*' would hide every finding"})
+            continue
+        try:
+            exp = datetime.date.fromisoformat(expires)
+        except ValueError:
+            invalid.append({"line": i, "problem": "expires must be a date like 2027-06-30"})
+            continue
+        entries.append({"line": i, "rule": rule, "glob": glob, "expires": exp, "reason": reason, "hits": 0,
+                        "far": (exp - today).days > 366})
+    return entries, invalid
+
+
+def apply_ignores(rep, path, today):
+    """Hide accepted risks until their expiry date. Expired entries stop hiding, so the risk comes back."""
+    entries, invalid = read_ignore_file(path, today)
+    kept, hidden, expired = [], [], {}
+    for f in rep.findings:
+        matches = [e for e in entries if fnmatch.fnmatchcase(f["rule"], e["rule"])
+                   and fnmatch.fnmatchcase(f["file"] or "", e["glob"])]
+        for e in matches:
+            e["hits"] += 1
+        active = [e for e in matches if e["expires"] >= today]
+        if active:
+            e = active[0]
+            hidden.append(dict(f, ignore_line=e["line"], reason=e["reason"], expires=e["expires"].isoformat()))
+        else:
+            kept.append(f)
+            for e in matches:
+                expired[e["line"]] = e
+    rep.findings = kept
+    name = path.name
+    for e in sorted(expired.values(), key=lambda x: x["line"]):
+        rep.notes.append("%s line %d expired on %s (%s): its findings count again. Fix them, or renew the line with a new "
+                         "date and reason." % (name, e["line"], e["expires"].isoformat(), e["rule"]))
+    unused = [e for e in entries if not e["hits"]]
+    for e in unused:
+        rep.notes.append("%s line %d matches nothing (%s | %s): remove it." % (name, e["line"], e["rule"], e["glob"]))
+    for e in entries:
+        if e["far"] and e["hits"]:
+            rep.notes.append("%s line %d expires more than a year from now: pick a nearer date so it gets reviewed."
+                             % (name, e["line"]))
+    for bad in invalid:
+        rep.notes.append("%s line %d is ignored because it is invalid: %s." % (name, bad["line"], bad["problem"]))
+    if hidden:
+        rep.notes.append("%d findings are hidden by %s (listed under Accepted risks)." % (len(hidden), name))
+    rep.ignore = {"file": name, "hidden": hidden, "expired": sorted(expired), "unused": [e["line"] for e in unused],
+                  "invalid": [b["line"] for b in invalid]}
 
 
 # ---------------------------------------------------------------- output ---
+
+SARIF_LEVEL = {"high": "error", "medium": "warning", "low": "note", "info": "note"}
+# GitHub reads security-severity from the rule: 7.0-8.9 high, 4.0-6.9 medium, 0.1-3.9 low.
+SARIF_SCORE = {"high": "8.0", "medium": "5.5", "low": "3.0", "info": "1.0"}
+
+
+def render_sarif(rep):
+    """SARIF 2.1.0 for GitHub code scanning. Paths are relative to the scanned folder, so scan the repo root."""
+    rules, index, results = [], {}, []
+    for f in rep.findings:
+        rid = f["rule"]
+        if rid not in index:
+            index[rid] = len(rules)
+            rules.append({"id": rid, "name": rid,
+                          "shortDescription": {"text": f["title"].split(": ")[0]},
+                          "help": {"text": f["fix"] or f["title"]},
+                          "defaultConfiguration": {"level": SARIF_LEVEL[f["severity"]]},
+                          "properties": {"tags": ["security"], "security-severity": SARIF_SCORE[f["severity"]],
+                                         "precision": "medium"}})
+        rule = rules[index[rid]]
+        if float(SARIF_SCORE[f["severity"]]) > float(rule["properties"]["security-severity"]):
+            rule["properties"]["security-severity"] = SARIF_SCORE[f["severity"]]
+            rule["defaultConfiguration"]["level"] = SARIF_LEVEL[f["severity"]]
+        if not f["file"]:
+            continue
+        msg = f["title"] + (". Fix: " + f["fix"] if f["fix"] else "")
+        results.append({"ruleId": rid, "ruleIndex": index[rid], "level": SARIF_LEVEL[f["severity"]],
+                        "message": {"text": msg},
+                        "locations": [{"physicalLocation": {
+                            "artifactLocation": {"uri": urllib.parse.quote(f["file"], safe="/"), "uriBaseId": "%SRCROOT%"},
+                            "region": {"startLine": f["line"] or 1}}}],
+                        "properties": {"aegis-severity": f["severity"]}})
+    return {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
+            "runs": [{"tool": {"driver": {"name": "Aegis", "version": VERSION, "semanticVersion": VERSION + ".0",
+                                          "informationUri": "https://github.com/Wilian1717/AEGIS", "rules": rules}},
+                      "results": results}]}
+
 
 def render_md(root, rep):
     out = ["# Aegis scan report", "", "Path: `" + str(root) + "`  "]
@@ -804,6 +1456,13 @@ def render_md(root, rep):
         out.append("More findings were hidden after " + str(rep.max_per_rule) + " per rule: " +
                    ", ".join(k + " +" + str(v) for k, v in sorted(rep.suppressed.items())) + ".")
         out.append("")
+    if rep.ignore and rep.ignore["hidden"]:
+        out += ["## Accepted risks (hidden by " + rep.ignore["file"] + ")", ""]
+        for f in rep.ignore["hidden"]:
+            where = (f["file"] or "") + (":" + str(f["line"]) if f["line"] else "")
+            out.append("- " + f["severity"].capitalize() + ": " + f["title"] + " (`" + f["rule"] + "`) in `" + where +
+                       "`. Reason: " + f["reason"] + ". Until " + f["expires"] + ".")
+        out.append("")
     if rep.notes:
         out += ["## Notes", ""] + ["- " + n for n in rep.notes] + [""]
     out += ["## What this scan can't see", "",
@@ -817,11 +1476,14 @@ def render_md(root, rep):
 def main():
     ap = argparse.ArgumentParser(description="Aegis static security scan for website projects.")
     ap.add_argument("--path", default=".", help="project folder to scan (default: current folder)")
-    ap.add_argument("--format", choices=["md", "json"], default="md")
+    ap.add_argument("--format", choices=["md", "json", "sarif"], default="md",
+                    help="sarif is for GitHub code scanning (upload it with github/codeql-action/upload-sarif)")
     ap.add_argument("--out", help="write the report to this file instead of the screen")
     ap.add_argument("--audit", action="store_true", help="also run composer audit and npm audit")
     ap.add_argument("--fail-on", choices=["high", "medium", "low", "none"], default="high")
     ap.add_argument("--max-per-rule", type=int, default=15)
+    ap.add_argument("--ignore-file", help="accepted risks file (default: .aegisignore in the scanned folder)")
+    ap.add_argument("--no-ignore", action="store_true", help="show every finding, even accepted ones")
     args = ap.parse_args()
 
     root = Path(args.path).resolve()
@@ -832,7 +1494,7 @@ def main():
     info = detect_stack(root, rep)
     tracked = git_tracked(root)
 
-    files, sql_files = [], []
+    files, sql_files, env_files = [], [], []
     for p, rel in walk(root, info["laravel"]):
         if not wanted(p):
             continue
@@ -848,11 +1510,7 @@ def main():
                 check_env_file(rel, text, rep, info["laravel"])
             else:
                 scan_secrets(rel, text, lines, rep, example_env=True)
-            for rule in RULES:
-                if rule.rid == "env.public-secret":
-                    for m in rule.rx.finditer(text):
-                        n = line_of(text, m.start())
-                        rep.add(rule.sev, rule.rid, rule.title, rel, n, snippet(lines, n), rule.fix)
+            env_files.append((rel, text))
             continue
         files.append((rel, text))
         scan_secrets(rel, text, lines, rep)
@@ -868,7 +1526,11 @@ def main():
                     continue
                 if rule.require and not rule.require.search(ln):
                     continue
-                rep.add(rule.sev, rule.rid, rule.title, rel, n, snippet(lines, n), rule.fix)
+                verdict = rule.check(m, text, info) if rule.check else None
+                if verdict == "skip":
+                    continue
+                sev, title, fix = verdict if verdict else (rule.sev, rule.title, rule.fix)
+                rep.add(sev, rule.rid, title, rel, n, snippet(lines, n), fix)
         if name.endswith(".sql"):
             sql_files.append((rel, text))
         check_docker(rel, text, rep)
@@ -876,19 +1538,33 @@ def main():
         check_cors(rel, text, rep)
         check_js_structure(rel, text, info, rep)
 
+    used_now = check_public_env(env_files, files, rep)
+    check_git_history(root, tracked, used_now, rep)
     check_git_env(root, tracked, rep)
     check_public_files(root, tracked, rep)
     check_dependencies(root, info, rep)
     check_sql(sql_files, info, rep)
     check_laravel(files, info, rep)
+    check_alpine_csp(files, info, rep)
     if args.audit:
         run_audits(root, rep)
 
+    if not args.no_ignore:
+        ignore_path = Path(args.ignore_file) if args.ignore_file else root / ".aegisignore"
+        if ignore_path.exists():
+            apply_ignores(rep, ignore_path, datetime.date.today())
+        elif args.ignore_file:
+            print("Ignore file not found: " + args.ignore_file, file=sys.stderr)
+            return 2
     rep.findings.sort(key=lambda f: (-RANK[f["severity"]], f["file"] or "", f["line"] or 0))
     if args.format == "json":
         payload = {"path": str(root), "stack": rep.stack, "files_scanned": rep.files_scanned,
                    "findings": rep.findings, "suppressed": rep.suppressed, "notes": rep.notes}
+        if rep.ignore:
+            payload["ignore"] = rep.ignore
         text = json.dumps(payload, indent=2)
+    elif args.format == "sarif":
+        text = json.dumps(render_sarif(rep), indent=2)
     else:
         text = render_md(root, rep)
     if args.out:

@@ -9,7 +9,7 @@ Ready-made: `assets/nextjs/next.config.security.mjs` (headers and image hosts), 
 - `proxy.ts` (or `middleware.ts`) is for redirects and refreshing the session. It must not be the only guard: middleware-only auth has been bypassed before (CVE-2025-29927). Re-check authentication and authorization inside every Server Action, Route Handler, and server function that reads private data. A small data access layer (`verifySession()`, `requirePermission()`) makes the checks hard to forget.
 - Server Actions are public HTTP endpoints. Anyone can call them with any arguments, including ones your UI never sends. Validate input with zod and authorize inside each action.
 - Everything a Server Component passes to a Client Component is serialized into the page. Pass only the fields the UI needs, never whole database rows, tokens, or secrets. Add `import 'server-only'` to modules that handle secrets so they can't end up in client code.
-- `NEXT_PUBLIC_*` variables are baked into the browser bundle.
+- `NEXT_PUBLIC_*` variables that code uses are baked into the browser bundle. Never give one a secret-sounding name (PASS, SECRET, TOKEN, PRIVATE): one line of client code publishes it. If an old commit ever used such a variable in browser code, treat the value as leaked even if today's code doesn't: rotate it, remove it from env files, and delete old deployments, which can keep serving the old bundle. The scan checks git history for this.
 - Keep Next.js and React on patched versions. React2Shell (CVE-2025-55182, December 2025) was unauthenticated remote code execution in React Server Components, fixed only by upgrading.
 
 ## Supabase
@@ -34,10 +34,13 @@ Ready-made: `assets/nextjs/next.config.security.mjs` (headers and image hosts), 
 - Never base authorization on `user_metadata` (`raw_user_meta_data`), because users can edit it themselves. Use `app_metadata`, which only the server can set, or your own roles table.
 - The `service_role` or secret key bypasses RLS. Use it only in trusted server code, never in a `NEXT_PUBLIC_` variable, client code, or a mobile app, and do your own authorization wherever you use it.
 - On the server, verify the user with `supabase.auth.getClaims()` (checks the JWT signature) or `supabase.auth.getUser()` (asks the Auth server, so it also catches revoked sessions; prefer it for sensitive actions). Never trust `getSession()` in server code: it reads the cookie without verifying it.
-- Views bypass RLS by default, so create them `with (security_invoker = true)`. `security definer` functions bypass RLS too: keep them out of exposed schemas where possible, set `search_path = ''`, check permissions inside, and revoke `execute` from `anon` and `public` when those roles shouldn't call them.
+- Views bypass RLS by default, so create them `with (security_invoker = true)`. `security definer` functions bypass RLS too: keep them out of exposed schemas where possible, set `search_path = ''`, check permissions inside, and revoke `execute` from `anon` and `public` when those roles shouldn't call them. Supabase lets `anon` run new functions in `public` unless you revoke it.
+- Don't build an admin area on a shared password checked by an RPC (`admin_check(p_pass text)`). Anyone with the public anon key can call it as often as they like, and RPC calls have no built-in rate limit. Use a real Supabase login, put the admin role in `app_metadata`, check it inside functions and policies with `auth.jwt() -> 'app_metadata' ->> 'role'`, and grant `execute` to `authenticated` only.
+- An admin page that counts rows from the browser (`select('*', { count: 'exact', head: true })`) shows 0, or only the admin's own rows, once RLS is right. Don't "fix" that by opening the table. Count in an admin-only definer function (role check inside, revoked from `anon`) or in server code.
 - Storage: private buckets, policies on `storage.objects`, and MIME type and size limits per bucket.
 - Realtime: Postgres Changes respects RLS. For Broadcast and Presence, use private channels with Realtime Authorization policies.
-- Auth settings: email confirmation on, an exact redirect URL allowlist, CAPTCHA on signup and login when abuse shows up, MFA for admins, leaked-password protection if your plan includes it, and sensible rate limits.
+- Auth settings: email confirmation on, an exact redirect URL allowlist, CAPTCHA on signup and login when abuse shows up, MFA for admins, leaked-password protection if your plan includes it, and sensible rate limits. Set the minimum password length there too: a length check in a client component is only a hint, because anyone can call Supabase Auth directly.
+- Test what logged-out visitors can read. `scripts/aegis_probe.py` with `--supabase-url`, `--anon-key`, and `--tables-from .` sends one HEAD request per table with `Prefer: count=exact`, so only a row count comes back. It can't test one user reading another user's rows: for that, run `assets/supabase/security-checks.sql` and try the app with a second test account.
 - Edge Functions: keep JWT verification on unless the function verifies requests itself (webhooks), and restrict CORS.
 - Before launch, run the Security Advisor in the Supabase dashboard and fix its warnings.
 
@@ -58,8 +61,10 @@ Ready-made: `assets/nextjs/next.config.security.mjs` (headers and image hosts), 
 
 ```
 dangerouslySetInnerHTML   eval(   new Function(   child_process   exec(
-NEXT_PUBLIC_ names containing SECRET, SERVICE, or PRIVATE
+NEXT_PUBLIC_ names containing SECRET, PASS, TOKEN, SERVICE, or PRIVATE   (also in git log -G)
 service_role   SUPABASE_SERVICE_ROLE_KEY   (used anywhere near client code?)
+p_pass text   grant execute ... to anon   (password checks anyone can call?)
+count: 'exact', head: true   (in admin pages?)
 getSession(   (in server code)
 'use server'   (does each action validate and authorize?)
 user_metadata   (used in policies or permission checks?)
