@@ -544,11 +544,13 @@ def detect_stack(root, rep):
             if lock and isinstance(lock.get("packages"), dict):
                 v = lock["packages"].get("node_modules/" + name, {}).get("version")
                 if v:
+                    info[name + "_from_lock"] = True
                     return v
             return deps.get(name, "?")
 
         if "next" in deps:
             info["next"] = True
+            info["next_version"] = ver("next")
             rep.stack.append("Next.js " + ver("next"))
         if "react" in deps:
             rep.stack.append("React " + ver("react"))
@@ -564,7 +566,49 @@ def detect_stack(root, rep):
     return info
 
 
+# Next.js security releases, from nextjs.org/blog and react.dev/blog (checked 2026-12-23).
+# Only the newest 16.x and 15.x versions get fixes. Update this table with every Next.js security release.
+NEXT_LATEST = {16: ("16.5.2", "15 December 2026"), 15: ("15.5.31", "15 December 2026")}
+# First version without a known remote code execution bug, per release line. None: no fixed version in that line.
+NEXT_RCE_FIXED = {(15, 0): "15.0.5", (15, 1): "15.1.9", (15, 2): "15.2.6", (15, 3): "15.3.6", (15, 4): "15.4.8",
+                  (15, 5): "15.5.28", (16, 0): "16.0.7", (16, 2): None, (16, 3): "16.3.6", (16, 4): "16.4.1"}
+
+
+def version_tuple(v):
+    m = re.match(r"^\s*=?v?(\d+)\.(\d+)\.(\d+)\s*$", v or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def check_next_version(info, rep):
+    """Flag a Next.js version below the last security release. Ranges like ^16.0.0 are skipped: the lock file decides."""
+    have = version_tuple(info.get("next_version"))
+    if not have:
+        return
+    major, minor = have[0], have[1]
+    latest = NEXT_LATEST.get(major)
+    where = "package-lock.json" if info.get("next_from_lock") else "package.json"
+    text = "%d.%d.%d" % have
+    target = "Upgrade to %s or later (%s for 15.x), then check nextjs.org/blog for newer security releases." % (
+        NEXT_LATEST[16][0], NEXT_LATEST[15][0])
+    if (major, minor) in NEXT_RCE_FIXED:
+        fixed = NEXT_RCE_FIXED[(major, minor)]
+        if fixed is None or have < version_tuple(fixed):
+            rep.add("high", "deps.next-rce", "Next.js %s has a known remote code execution bug" % text, where, None, None,
+                    ("Fixed in %s for this line, but " % fixed if fixed else "This line has no fixed version, and ")
+                    + "only the newest 16.x and 15.x versions get security fixes. " + target
+                    + " If the site was online on this version, rotate its secrets.")
+            return
+    if latest is None and major < 15:
+        rep.add("medium", "deps.next-outdated", "Next.js %s no longer gets security fixes" % text, where, None, None,
+                "Next.js %d is unsupported. %s" % (major, target))
+    elif latest and have < version_tuple(latest[0]):
+        rep.add("medium", "deps.next-outdated", "Next.js %s is below the last security release" % text, where, None, None,
+                "The newest security release is %s (%s); older versions miss its fixes and every fix before it. %s"
+                % (latest[0], latest[1], target))
+
+
 def check_dependencies(root, info, rep):
+    check_next_version(info, rep)
     if (root / "composer.json").exists() and not (root / "composer.lock").exists():
         rep.add("medium", "deps.no-lock", "composer.json without composer.lock", "composer.json", None, None,
                 "Commit composer.lock so every install gets the exact audited versions.")
@@ -921,7 +965,7 @@ def check_js_structure(rel, text, info, rep):
     if is_client and "admin" in low and HEAD_COUNT_RX.search(text) and re.search(r"head\s*:\s*true", text):
         m = HEAD_COUNT_RX.search(text)
         n = line_of(text, m.start())
-        rep.add("info", "supabase.admin-count-anon", "Admin page counts rows straight from the browser", rel, n,
+        rep.add("low", "supabase.admin-count-anon", "Admin page counts rows straight from the browser", rel, n,
                 snippet(lines, n), "With correct RLS this count shows 0 or only the admin's own rows, which looks like a bug. "
                 "Don't fix it by opening the table. Count in an admin-only RPC or server code instead.")
     if re.search(r"(?:require\(\s*|from\s+)['\"](?:node:)?child_process['\"]", text):

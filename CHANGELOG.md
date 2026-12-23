@@ -24,6 +24,8 @@ All notable changes to Aegis. Dates are when the version was finished.
 - The Next.js guide gives the fixed versions: React2Shell in 16.0.7, later RSC fixes in 16.0.10 and 16.0.11 (checked on nextjs.org and react.dev).
 
 ### Scan
+- New: a Next.js version below the last security release is Medium, and a version with a known remote code execution bug is High. The table covers every Next.js security release up to 15 December 2026 (16.5.2 and 15.5.31) and reads the lock file first.
+- The admin page head count under RLS is Low instead of Info, and audits list every Low and Info finding with a verdict.
 - The CSRF exclusion check also finds Laravel 13's `preventRequestForgery(except: ...)`. Before, it only knew the Laravel 11 and 12 name.
 - `--audit` makes one finding per composer package instead of one per advisory, with the advisory count, the worst severity, and the affected versions. One package with many advisories used to fill the 15-per-rule limit and hide the others.
 - npm audit findings now say which fix is available: the version to update to, a warning when it is a major version, or that no fix exists yet.

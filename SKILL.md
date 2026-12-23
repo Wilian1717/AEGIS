@@ -127,7 +127,7 @@ When asked to audit, check, or secure existing code:
 4. Search for the danger patterns listed in the stack reference.
 5. Check config: debug mode, cookies, CORS, headers, exposed files, admin tools, and secrets in the repo and its git history. When both the code and a live URL are in scope, compare the headers the code sets with the headers the probe sees; a mismatch means the server or host changes them.
 6. Walk the checklist of the site's level in `references/levels.md`.
-7. Report findings ranked by severity, each with `file:line`, why it matters, and the fix. Then add the audit scorecard from `references/levels.md` (Done, Partial, Missing, Can't check, Not needed). When the user wants fixes, do the High ones first.
+7. Report findings ranked by severity, each with `file:line`, why it matters, and the fix. List the scan's Low and Info findings too, each with its verdict in one line ("Also checked"), so none gets dropped. Then add the audit scorecard from `references/levels.md` (Done, Partial, Missing, Can't check, Not needed). When the user wants fixes, do the High ones first.
 
 Severity:
 - **High**: an outsider or ordinary user can read or change other people's data, take over accounts, skip login or payment, run code on the server, or get secrets.
