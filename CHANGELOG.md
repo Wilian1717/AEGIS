@@ -2,7 +2,14 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
-## Unreleased (v2.1 work)
+## v2.3 (2026-12-23)
+
+The planned v2.1 work (proof, default limits, recipes), released as v2.3 because v2.2 shipped first.
+
+### Tests
+- With and without Aegis on 8 tasks, 3 runs each, scored blind against answer keys: Aegis 98%, without 59%. Every task passed (at least 80% and above the run without Aegis). Building features gained the most (40 to 57 points), audits the least (10 to 26).
+- Trigger test, 30 messages, 3 runs each: Aegis turned on for 14 of 15 security tasks and stayed off for 15 of 15 others.
+
 
 ### Guides
 - A default rate limits table in `references/api-abuse.md` (login, password reset, OTP, contact form, search, uploads, exports, AI calls), with the reason for each number and a Laravel example checked against the Laravel 13 docs.
