@@ -14,6 +14,8 @@ All notable changes to Aegis. Dates are when the version was finished.
 ### Recipes
 - 13 new recipe files: register and login with password reset, contact form, uploads, checkout with payment webhooks (Midtrans, Xendit, Stripe), admin CRUD with roles, and API tokens, for Laravel (`references/recipes-laravel-*.md`) and for Next.js with Supabase (`references/recipes-nextjs-*.md`, with shared helpers). Each has steps, key code, tests, and the Security notes to end with. One file per feature, so a task loads only what it builds.
 - Checked against the official docs on 2026-12-23. The PHP passes `php -l`; the TypeScript type-checks against Next.js 16.5, @supabase/ssr 0.12, supabase-js 2.121, zod 4, and stripe 23; the Vitest tests pass; the SQL parses.
+- The contact form recipes build the Cloudflare Turnstile check now, switched off until its keys are set, with the widget and the CSP hosts it needs.
+- The Next.js helpers include a `proxy.ts` that refreshes the Supabase session, and Aegis now adds a small missing piece like this instead of only listing it as open.
 - `references/stack-laravel.md` now uses Laravel 13's `preventRequestForgery(except: ...)` for CSRF exclusions (Laravel 11 and 12 call it `validateCsrfTokens`).
 
 ### Scan

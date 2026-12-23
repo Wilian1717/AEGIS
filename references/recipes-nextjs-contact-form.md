@@ -9,7 +9,7 @@ Uses the shared helpers in `references/recipes-nextjs-helpers.md` (Supabase clie
 **Steps**
 1. Create the `inquiries` table with RLS on and no policies, so browsers can't read or write it. If anon could insert, bots would post straight to Supabase and skip your honeypot and limits.
 2. In a Server Action: honeypot first (fake success), then the rate limit (3 per hour per IP), then zod validation.
-3. When spam gets through, add Cloudflare Turnstile and verify the token on the server.
+3. Build the Cloudflare Turnstile check now, switched off until its keys are set (the `if` in the action below, and the widget snippet). Turning it on when spam gets through is then a setting, not new code. Always verify the token on the server: the widget alone stops nothing, and a token works once, for 5 minutes. Add `https://challenges.cloudflare.com` to the CSP's `script-src` and `frame-src`.
 4. Insert with the server-only admin client, then send the notification email from the server. Put the visitor's address in Reply-To.
 5. It's personal data: show a privacy notice (`assets/privacy/contact-form-notice.md`) and set a retention period.
 
@@ -78,8 +78,24 @@ export async function sendInquiry(_prev: ContactState, formData: FormData): Prom
   const { error } = await supabaseAdmin.from('inquiries').insert({ name, email, product_id: productId ?? null, message })
   if (error) return { error: 'Something went wrong. Please try again.' }
 
-  // Send the email to the sales team here with your mail provider, Reply-To set to the visitor.
+  // Send the email to the sales team here with your mail provider: Reply-To set to the visitor, a fixed subject.
   return thanks
+}
+```
+
+```tsx
+// app/contact/turnstile.tsx: render it inside the <form>, so it adds the cf-turnstile-response field
+import Script from 'next/script'
+
+export function Turnstile() {
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY   // the site key is public; the secret stays server-only
+  if (!siteKey) return null
+  return (
+    <>
+      <div className="cf-turnstile" data-sitekey={siteKey} />
+      <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
+    </>
+  )
 }
 ```
 
@@ -89,4 +105,4 @@ export async function sendInquiry(_prev: ContactState, formData: FormData): Prom
 - With the publishable key, `supabase.from('inquiries').insert(...)` and `.select()` both fail (RLS, no policies).
 - An unknown product ID is refused, and a 3,001-character message is refused by zod and by the table check.
 
-**Security notes to end with:** RLS on with no browser access, honeypot with fake success, 3 messages per hour per IP, server-side validation plus database checks, Turnstile verified on the server when enabled, secret key used only in server code, visitor address only in Reply-To. Personal data: privacy notice and retention period (or open).
+**Security notes to end with:** RLS on with no browser access, honeypot with fake success, 3 messages per hour per IP, server-side validation plus database checks, Turnstile verified on the server when enabled, secret key used only in server code, visitor address only in Reply-To. Personal data: privacy notice and retention period (or open). Open: switch Turnstile on (set the two keys) if it isn't on yet.

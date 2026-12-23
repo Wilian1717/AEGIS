@@ -1,6 +1,6 @@
 # Next.js and Supabase recipes: shared helpers
 
-The helpers every Next.js recipe uses: the user's and the browser's Supabase clients, a server-only admin client, a data access layer (`verifySession()`, `requireAdmin()`), rate limits, and small safety helpers with tests. Code type-checks against Next.js 16.5, @supabase/ssr 0.12, supabase-js 2.121, and zod 4 (checked 2026-12-23).
+The helpers every Next.js recipe uses: the user's and the browser's Supabase clients, the `proxy.ts` that keeps sessions fresh, a server-only admin client, a data access layer (`verifySession()`, `requireAdmin()`), rate limits, and small safety helpers with tests. Code type-checks against Next.js 16.5, @supabase/ssr 0.12, supabase-js 2.121, and zod 4 (checked 2026-12-23).
 
 Two facts shape every recipe:
 - Server Actions and Route Handlers are public endpoints. Validate and authorize inside each one; `proxy.ts` only redirects.
@@ -42,6 +42,41 @@ import { createBrowserClient } from '@supabase/ssr'
 
 export function createClient() {
   return createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!)
+}
+```
+
+Server Components can't write cookies, so without a `proxy.ts` that refreshes the session, users get logged out when their access token expires. If the project has none, add this one; don't just list it as open. It only refreshes and redirects: every page, Server Action, and Route Handler still checks the user itself. To add the CSP nonce from `assets/nextjs/proxy.ts`, set its headers on the `response` this function returns.
+
+```ts
+// proxy.ts (project root, or src/): Next.js 16 name for middleware.ts
+import { createServerClient } from '@supabase/ssr'
+import { NextResponse, type NextRequest } from 'next/server'
+
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request })
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll()
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          response = NextResponse.next({ request })
+          cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+        },
+      },
+    },
+  )
+  // Nothing between createServerClient and this call: it refreshes an expired session.
+  await supabase.auth.getClaims()
+  return response
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 }
 ```
 
