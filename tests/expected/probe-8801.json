@@ -1,0 +1,94 @@
+{
+  "target": "probe 8801",
+  "summary": "7 high, 4 medium, 7 low, 4 info",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "bundle.service-role"
+    },
+    {
+      "severity": "high",
+      "rule": "cors.reflect-credentials"
+    },
+    {
+      "severity": "high",
+      "rule": "debug.error-page"
+    },
+    {
+      "severity": "high",
+      "rule": "exposed..env"
+    },
+    {
+      "severity": "high",
+      "rule": "exposed..git.HEAD"
+    },
+    {
+      "severity": "high",
+      "rule": "exposed._ignition.health-check"
+    },
+    {
+      "severity": "high",
+      "rule": "exposed.telescope"
+    },
+    {
+      "severity": "medium",
+      "rule": "cookie.flags"
+    },
+    {
+      "severity": "medium",
+      "rule": "hdr.csp"
+    },
+    {
+      "severity": "medium",
+      "rule": "hdr.frame"
+    },
+    {
+      "severity": "medium",
+      "rule": "supabase.anon-rows"
+    },
+    {
+      "severity": "low",
+      "rule": "bundle.sourcemap"
+    },
+    {
+      "severity": "low",
+      "rule": "cookie.flags"
+    },
+    {
+      "severity": "low",
+      "rule": "hdr.permissions-policy"
+    },
+    {
+      "severity": "low",
+      "rule": "hdr.referrer-policy"
+    },
+    {
+      "severity": "low",
+      "rule": "hdr.version"
+    },
+    {
+      "severity": "low",
+      "rule": "hdr.version"
+    },
+    {
+      "severity": "low",
+      "rule": "hdr.x-content-type-options"
+    },
+    {
+      "severity": "info",
+      "rule": "disclosure.security-txt"
+    },
+    {
+      "severity": "info",
+      "rule": "hdr.cross-origin-opener-policy"
+    },
+    {
+      "severity": "info",
+      "rule": "proxy.none"
+    },
+    {
+      "severity": "info",
+      "rule": "supabase.table-missing"
+    }
+  ]
+}

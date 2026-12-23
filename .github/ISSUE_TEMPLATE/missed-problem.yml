@@ -1,0 +1,53 @@
+name: Missed a problem
+description: Aegis built or passed code that has a security problem.
+labels: ["missed"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please describe the pattern in made-up code.
+        Never paste real secrets, client code, customer data, or the name of a site you audited.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did Aegis miss it?
+      options:
+        - While building a feature
+        - In an audit or review
+        - In the scan script (aegis_scan.py)
+        - In the probe script (aegis_probe.py)
+        - In a template from assets/
+    validations:
+      required: true
+  - type: input
+    id: stack
+    attributes:
+      label: Stack
+      placeholder: "Laravel 13 with Livewire, Next.js 16 with Supabase, Django 5, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A small made-up example
+      description: The smallest code or config that shows the problem.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: risk
+    attributes:
+      label: What could an attacker do?
+      placeholder: "Read other users' orders by changing the ID in the URL."
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: What should Aegis have done?
+      description: The safe version, or the finding you expected. Link an official source if you have one.
+  - type: input
+    id: version
+    attributes:
+      label: Aegis version
+      description: The "Last reviewed" line at the end of SKILL.md, or the release tag.

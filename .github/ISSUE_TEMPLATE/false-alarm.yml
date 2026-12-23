@@ -1,0 +1,44 @@
+name: False alarm
+description: The scan or probe flagged code or a setting that is safe.
+labels: ["false-alarm"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please use a small made-up example.
+        Never paste real secrets, client code, customer data, or the name of a site you checked.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule name
+      description: From the report, for example `php.raw-blade` or `hdr.csp-weak`.
+    validations:
+      required: true
+  - type: dropdown
+    id: script
+    attributes:
+      label: Which script?
+      options:
+        - aegis_scan.py
+        - aegis_probe.py
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: A small made-up example that triggers it
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why-safe
+    attributes:
+      label: Why is it safe?
+      placeholder: "The value is escaped by the helper on line 3 before it reaches the view."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Aegis version and OS
+      placeholder: "v2.3, Python 3.12 on Ubuntu 24.04"

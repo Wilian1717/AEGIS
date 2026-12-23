@@ -1,0 +1,56 @@
+# Runs the skill checks and the scan and probe tests on every push to main and every pull request.
+# The whole run takes about a minute per system.
+
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, newest Python
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Check SKILL.md, references, links, and em dashes
+        run: python tests/check_skill.py
+      - name: Scan and probe tests
+        run: python tests/run_tests.py
+      - name: Build the skill package
+        run: python tests/package.py
+
+  # The scripts promise Python 3.8. Hosted runners no longer offer it, so this job uses
+  # the official Docker image instead (it includes git, which the test projects need).
+  python38:
+    name: ubuntu, Python 3.8
+    runs-on: ubuntu-latest
+    container: python:3.8
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check SKILL.md, references, links, and em dashes
+        run: python tests/check_skill.py
+      - name: Scan and probe tests
+        run: python tests/run_tests.py

@@ -2,6 +2,17 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
+## Unreleased
+
+v3 part 1: the sharing kit.
+
+- MIT license (`LICENSE`), also packed into `aegis.skill`.
+- `CONTRIBUTING.md` with the rules for every change, and `SECURITY.md` for private reports of problems in Aegis itself.
+- Issue templates (missed a problem, false alarm, new stack) and a pull request checklist.
+- GitHub Actions runs `tests/check_skill.py` and `tests/run_tests.py` on every push to main and every pull request, on Windows, macOS, and Linux with the newest Python, and on Python 3.8 in its official Docker image.
+- Pushing a version tag runs the tests, builds the package, and publishes a GitHub release with `aegis.skill` and `aegis.zip`, using that version's CHANGELOG section as the notes (`tests/release_notes.py`).
+- Install as a Claude Code plugin: `.claude-plugin/plugin.json` and `marketplace.json`, both passing `claude plugin validate`. The test scripts, fixture generator, expected results, and eval tasks are now in the repo so CI can run them.
+
 ## v2.3 (2026-12-23)
 
 The planned v2.1 work (proof, default limits, recipes), released as v2.3 because v2.2 shipped first.

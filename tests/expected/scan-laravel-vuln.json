@@ -1,0 +1,186 @@
+{
+  "target": "scan laravel-vuln",
+  "summary": "8 high, 19 medium, 2 low, 1 info",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "env.committed",
+      "file": ".env",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "env.debug-prod",
+      "file": ".env",
+      "line": 2
+    },
+    {
+      "severity": "high",
+      "rule": "laravel.debugbar-prod",
+      "file": "composer.json",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "php.mass-assign",
+      "file": "app/Http/Controllers/OrderController.php",
+      "line": 18
+    },
+    {
+      "severity": "high",
+      "rule": "php.sql-interp",
+      "file": "app/Http/Controllers/OrderController.php",
+      "line": 25
+    },
+    {
+      "severity": "high",
+      "rule": "public.exposed-file",
+      "file": "public/backup.sql",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "secret.midtrans-server",
+      "file": "config/services.php",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "secret.stripe-live",
+      "file": "config/services.php",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "csp.unsafe-inline",
+      "file": "app/Http/Middleware/SecurityHeaders.php",
+      "line": 12
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.no-lock",
+      "file": "composer.json",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "docker.db-port",
+      "file": "docker-compose.yml",
+      "line": 7
+    },
+    {
+      "severity": "medium",
+      "rule": "env.app-key-empty",
+      "file": ".env",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "env.app-url-http",
+      "file": ".env",
+      "line": 4
+    },
+    {
+      "severity": "medium",
+      "rule": "env.not-ignored",
+      "file": ".gitignore",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "env.security-switch-off",
+      "file": ".env",
+      "line": 6
+    },
+    {
+      "severity": "medium",
+      "rule": "env.session-secure",
+      "file": ".env",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "html.alpine-x-html",
+      "file": "resources/views/orders/show.blade.php",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "laravel.admin-routes-no-auth",
+      "file": "routes/shop.php",
+      "line": 7
+    },
+    {
+      "severity": "medium",
+      "rule": "laravel.get-changes-state",
+      "file": "routes/shop.php",
+      "line": 9
+    },
+    {
+      "severity": "medium",
+      "rule": "laravel.get-changes-state",
+      "file": "routes/shop.php",
+      "line": 12
+    },
+    {
+      "severity": "medium",
+      "rule": "laravel.idor",
+      "file": "app/Http/Controllers/OrderController.php",
+      "line": 12
+    },
+    {
+      "severity": "medium",
+      "rule": "laravel.login-throttle",
+      "file": "routes/web.php",
+      "line": 6
+    },
+    {
+      "severity": "medium",
+      "rule": "laravel.trust-all-proxies",
+      "file": "bootstrap/app.php",
+      "line": 8
+    },
+    {
+      "severity": "medium",
+      "rule": "livewire.unlocked-id",
+      "file": "app/Livewire/EditOrder.php",
+      "line": 10
+    },
+    {
+      "severity": "medium",
+      "rule": "php.guarded-empty",
+      "file": "app/Models/Order.php",
+      "line": 8
+    },
+    {
+      "severity": "medium",
+      "rule": "php.raw-blade",
+      "file": "resources/views/orders/show.blade.php",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "php.weak-random",
+      "file": "app/Http/Controllers/OrderController.php",
+      "line": 31
+    },
+    {
+      "severity": "low",
+      "rule": "alpine.csp-build",
+      "file": "app/Http/Middleware/SecurityHeaders.php",
+      "line": 12
+    },
+    {
+      "severity": "low",
+      "rule": "laravel.get-changes-state",
+      "file": "routes/shop.php",
+      "line": 13
+    },
+    {
+      "severity": "info",
+      "rule": "laravel.htaccess-no-https",
+      "file": "public/.htaccess",
+      "line": 1
+    }
+  ]
+}

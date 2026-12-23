@@ -1,0 +1,168 @@
+{
+  "target": "scan next-vuln",
+  "summary": "9 high, 10 medium, 5 low, 3 info",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "env.public-secret",
+      "file": "components/WebhookTest.tsx",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "env.public-service-key",
+      "file": ".env.local",
+      "line": 2
+    },
+    {
+      "severity": "high",
+      "rule": "git.public-secret-history",
+      "file": "app/admin/page.tsx",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "sql.definer-search-path",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 6
+    },
+    {
+      "severity": "high",
+      "rule": "sql.grant-anon",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 12
+    },
+    {
+      "severity": "high",
+      "rule": "sql.no-rls",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 1
+    },
+    {
+      "severity": "high",
+      "rule": "sql.policy-user-metadata",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "supabase.getsession-server",
+      "file": "app/api/orders/route.ts",
+      "line": 5
+    },
+    {
+      "severity": "high",
+      "rule": "supabase.service-role-client",
+      "file": "components/AdminPanel.tsx",
+      "line": 5
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.next-outdated",
+      "file": "package.json",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.no-lock",
+      "file": "package.json",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "env.public-secret",
+      "file": ".env.local",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "js.dangerous-html",
+      "file": "components/AdminPanel.tsx",
+      "line": 9
+    },
+    {
+      "severity": "medium",
+      "rule": "js.token-localstorage",
+      "file": "lib/token.ts",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "js.weak-random",
+      "file": "lib/token.ts",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "next.action-no-auth",
+      "file": "app/actions.ts",
+      "line": 1
+    },
+    {
+      "severity": "medium",
+      "rule": "next.images-wildcard",
+      "file": "next.config.mjs",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "sql.definer-password-anon",
+      "file": "supabase/migrations/20260103000000_admin.sql",
+      "line": 4
+    },
+    {
+      "severity": "medium",
+      "rule": "sql.view-definer",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 11
+    },
+    {
+      "severity": "low",
+      "rule": "docker.root",
+      "file": "Dockerfile",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "next.action-no-validation",
+      "file": "app/actions.ts",
+      "line": 1
+    },
+    {
+      "severity": "low",
+      "rule": "sql.definer",
+      "file": "supabase/migrations/20260102000000_functions.sql",
+      "line": 21
+    },
+    {
+      "severity": "low",
+      "rule": "sql.policy-true-read",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 5
+    },
+    {
+      "severity": "low",
+      "rule": "supabase.admin-count-anon",
+      "file": "app/admin/page.tsx",
+      "line": 9
+    },
+    {
+      "severity": "info",
+      "rule": "sql.definer",
+      "file": "supabase/migrations/20260102000000_functions.sql",
+      "line": 1
+    },
+    {
+      "severity": "info",
+      "rule": "sql.definer",
+      "file": "supabase/migrations/20260102000000_functions.sql",
+      "line": 9
+    },
+    {
+      "severity": "info",
+      "rule": "supabase.client-password-rules",
+      "file": "components/RegisterForm.tsx",
+      "line": 7
+    }
+  ]
+}

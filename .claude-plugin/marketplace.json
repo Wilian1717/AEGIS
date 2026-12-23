@@ -1,0 +1,14 @@
+{
+  "name": "aegis",
+  "description": "Aegis, a website defense skill for Claude Code.",
+  "owner": {
+    "name": "Wilian1717"
+  },
+  "plugins": [
+    {
+      "name": "aegis",
+      "source": "./",
+      "description": "Website defense skill: security built in while Claude writes the code, scan scripts to check it, and a clear report of what is still open."
+    }
+  ]
+}

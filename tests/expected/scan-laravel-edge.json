@@ -1,0 +1,66 @@
+{
+  "target": "scan laravel-edge",
+  "summary": "6 low, 4 info",
+  "findings": [
+    {
+      "severity": "low",
+      "rule": "laravel.idor",
+      "file": "app/Http/Controllers/Admin/CategoryController.php",
+      "line": 16
+    },
+    {
+      "severity": "low",
+      "rule": "laravel.login-key-combined",
+      "file": "app/Http/Controllers/Admin/AuthController.php",
+      "line": 15
+    },
+    {
+      "severity": "low",
+      "rule": "php.csrf-except",
+      "file": "bootstrap/app.php",
+      "line": 9
+    },
+    {
+      "severity": "low",
+      "rule": "php.raw-blade",
+      "file": "resources/views/articles/show.blade.php",
+      "line": 2
+    },
+    {
+      "severity": "low",
+      "rule": "php.raw-blade",
+      "file": "resources/views/products/show.blade.php",
+      "line": 1
+    },
+    {
+      "severity": "low",
+      "rule": "php.raw-blade",
+      "file": "resources/views/search/index.blade.php",
+      "line": 11
+    },
+    {
+      "severity": "info",
+      "rule": "env.security-switch-off",
+      "file": ".env",
+      "line": 3
+    },
+    {
+      "severity": "info",
+      "rule": "env.security-switch-off",
+      "file": ".env",
+      "line": 4
+    },
+    {
+      "severity": "info",
+      "rule": "laravel.optional-security-check",
+      "file": "app/Http/Controllers/Admin/AuthController.php",
+      "line": 16
+    },
+    {
+      "severity": "info",
+      "rule": "laravel.optional-security-check",
+      "file": "app/Http/Controllers/ContactController.php",
+      "line": 11
+    }
+  ]
+}

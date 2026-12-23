@@ -1,0 +1,12 @@
+{
+  "target": "scan next-clean",
+  "summary": "1 info",
+  "findings": [
+    {
+      "severity": "info",
+      "rule": "sql.definer",
+      "file": "supabase/migrations/20260101000000_init.sql",
+      "line": 8
+    }
+  ]
+}

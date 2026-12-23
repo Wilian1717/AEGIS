@@ -34,20 +34,30 @@ Two add-ons work at any level: **AI features** (chatbots, AI agents) and **on-si
 
 Requirements: [Claude Code](https://code.claude.com/docs) (terminal or the VS Code extension), and Python 3.8 or newer for the scan scripts. `composer` and `npm` are optional, for dependency audits.
 
-Install for all your projects:
+**As a Claude Code plugin** (easiest, and `/plugin` keeps it updated). In Claude Code, run:
+
+```
+/plugin install aegis --marketplace Wilian1717/AEGIS
+```
+
+On Claude Code older than 2.1.275, add the marketplace first with `/plugin marketplace add Wilian1717/AEGIS`, then run `/plugin install aegis@aegis`.
+
+**On claude.ai:** download `aegis.zip` from the [latest release](https://github.com/Wilian1717/AEGIS/releases/latest) and upload it in the Skills part of claude.ai's settings.
+
+**As a plain skill folder**, for all your projects:
 
 ```bash
 # macOS / Linux
-git clone https://github.com/YOUR-USERNAME/AEGIS.git ~/.claude/skills/aegis
+git clone https://github.com/Wilian1717/AEGIS.git ~/.claude/skills/aegis
 
 # Windows (PowerShell)
-git clone https://github.com/YOUR-USERNAME/AEGIS.git $HOME\.claude\skills\aegis
+git clone https://github.com/Wilian1717/AEGIS.git $HOME\.claude\skills\aegis
 ```
 
 Or install for one project only, and commit it so your team gets it too:
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/AEGIS.git .claude/skills/aegis
+git clone https://github.com/Wilian1717/AEGIS.git .claude/skills/aegis
 ```
 
 No restart is needed. If Aegis doesn't show up, run `/reload-skills` in Claude Code. To update later, run `git pull` inside the `aegis` folder.
@@ -152,10 +162,19 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 
 - **v3:** global version with more stacks (Node, Python, WordPress), world privacy laws, global payment gateways
 
+## Contributing
+
+Bug reports, false alarms, new stacks, and fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report a security problem in Aegis itself privately, as [SECURITY.md](SECURITY.md) explains. Every push and pull request runs the tests on Windows, macOS, and Linux.
+
+## License
+
+[MIT](LICENSE). You may use, change, and share Aegis, including in paid work, as long as you keep the copyright and license notice.
+
 ## Changelog
 
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
+- **Unreleased:** MIT license, contributing guide, security policy, issue and pull request templates, tests in GitHub Actions on Windows, macOS, and Linux (Python 3.8 and newest), release workflow that attaches the skill package, and install as a Claude Code plugin.
 - **v2.3** (2026-12-23): with/without tests (98% vs 59%) and trigger tests passed; default rate limits table, fake-success honeypot, ID checks, local development notes for CSP and HSTS; secure feature recipes for Laravel and Next.js (login, reset, contact form, upload, checkout, admin, API tokens, webhooks); the contact form recipes ship a Turnstile check that is off until set up; the Next.js helpers include the session refresh `proxy.ts`; the CSRF check knows Laravel 13's `preventRequestForgery`; audits give every scan finding a verdict; PIN sign-in only for low-power staff roles; React2Shell fixed versions; the scan flags Next.js versions below the last security release; the description names search, own records, exports, and chatbots; `--audit` shows one finding per composer package and the npm fix version.
 - **v2.2** (2026-12-11): far fewer scan false alarms; 15 new scan checks for Laravel, Next.js, and Supabase, including secrets in git history; `.aegisignore` and SARIF; `--audit` splits shipping and dev-only packages; probe CDN and Supabase checks; the audit scorecard; 5 new templates.
 - **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates; guides for AI features, threat modeling, and security testing.

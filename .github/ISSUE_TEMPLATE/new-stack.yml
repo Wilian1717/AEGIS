@@ -1,0 +1,33 @@
+name: New stack
+description: Ask for guidance or scan rules for a framework or platform Aegis doesn't cover yet.
+labels: ["stack"]
+body:
+  - type: input
+    id: stack
+    attributes:
+      label: Framework or platform
+      placeholder: "Django 5, FastAPI, Express, WordPress, Rails, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: risks
+    attributes:
+      label: Security pitfalls that are special to it
+      description: The mistakes people make in this stack that the general guides would not catch.
+      placeholder: |
+        - DEBUG = True in production shows settings and code
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Official sources
+      description: Links to the framework's own security docs, so every fact can be checked.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can write or review the guide for this stack.
+        - label: I can share small made-up test projects for the scanner.

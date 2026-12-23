@@ -1,0 +1,14 @@
+{
+  "target": "probe 8802",
+  "summary": "1 low, 1 info",
+  "findings": [
+    {
+      "severity": "low",
+      "rule": "hdr.version"
+    },
+    {
+      "severity": "info",
+      "rule": "proxy.detected"
+    }
+  ]
+}

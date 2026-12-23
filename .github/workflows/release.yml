@@ -1,0 +1,42 @@
+# Push a version tag (for example: git tag v3.0 ; git push origin v3.0) and this workflow
+# runs the tests, builds the skill package, and publishes a GitHub release with it attached.
+# The release notes come from that version's section in CHANGELOG.md.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the release and upload the files
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Check SKILL.md, references, links, and em dashes
+        run: python tests/check_skill.py
+      - name: Scan and probe tests
+        run: python tests/run_tests.py
+      - name: Build the skill package
+        run: |
+          python tests/package.py
+          cp dist/aegis.skill dist/aegis.zip
+      - name: Release notes from CHANGELOG.md
+        run: python tests/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/aegis.skill dist/aegis.zip
+          --title "Aegis $GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag

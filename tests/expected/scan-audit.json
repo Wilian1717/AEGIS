@@ -1,0 +1,72 @@
+{
+  "target": "scan audit",
+  "summary": "5 high, 4 medium, 2 low",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "audit.composer",
+      "file": "composer.lock",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "audit.composer",
+      "file": "composer.lock",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "audit.composer",
+      "file": "composer.lock",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "audit.npm",
+      "file": "package-lock.json",
+      "line": 0
+    },
+    {
+      "severity": "high",
+      "rule": "audit.npm",
+      "file": "package-lock.json",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "audit.composer",
+      "file": "composer.lock",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "audit.composer-dev",
+      "file": "composer.lock",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "audit.npm",
+      "file": "package-lock.json",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "audit.npm-dev",
+      "file": "package-lock.json",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "audit.composer-dev",
+      "file": "composer.lock",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "audit.npm-dev",
+      "file": "package-lock.json",
+      "line": 0
+    }
+  ]
+}
