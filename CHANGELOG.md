@@ -18,6 +18,9 @@ All notable changes to Aegis. Dates are when the version was finished.
 - The Next.js helpers include a `proxy.ts` that refreshes the Supabase session, and Aegis now adds a small missing piece like this instead of only listing it as open.
 - `references/stack-laravel.md` now uses Laravel 13's `preventRequestForgery(except: ...)` for CSRF exclusions (Laravel 11 and 12 call it `validateCsrfTokens`).
 
+### Trigger
+- The description now names search boxes, reviews, comments, pages that show users their own records, exports, and chatbots, so Aegis turns on for them. The trigger test (30 messages, 3 runs each) went from 12 of 15 to 14 of 15 where it should turn on, and stays 15 of 15 where it should stay off.
+
 ### From the with/without test (test 2)
 - Audits now give every scan finding a verdict, Low and Info included, so logic issues like an admin count that shows 0 under RLS aren't dropped.
 - PIN sign-in is only for roles that take orders and payments; owner, manager, and admin accounts need a full login with MFA, enforced in code.
