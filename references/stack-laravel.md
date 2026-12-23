@@ -6,11 +6,11 @@ Ready-made: `assets/laravel/SecurityHeaders.php` (headers and CSP with the Vite 
 
 ## Built-ins to use
 
-**CSRF.** `@csrf` goes in every form, and protection is on by default for `web` routes. Exempt only webhook routes, which verify signatures instead:
+**CSRF.** `@csrf` goes in every form, and protection is on by default for `web` routes. Exempt only webhook routes, which verify signatures instead. Laravel 13 calls this `preventRequestForgery`; Laravel 11 and 12 call it `validateCsrfTokens`:
 
 ```php
-->withMiddleware(function (Middleware $middleware) {
-    $middleware->validateCsrfTokens(except: ['webhooks/*']);
+->withMiddleware(function (Middleware $middleware): void {
+    $middleware->preventRequestForgery(except: ['webhooks/*']);
 })
 ```
 
@@ -84,7 +84,7 @@ RateLimiter::for('login', fn (Request $request) =>
 {!!   DB::raw(   whereRaw(   orderByRaw(   selectRaw(   havingRaw(
 $request->all()   ->fill($request   $guarded = []   forceFill(
 unserialize(   eval(   exec(   shell_exec(   system(   passthru(   proc_open(
-withoutMiddleware(   validateCsrfTokens(except:
+withoutMiddleware(   preventRequestForgery(except:   validateCsrfTokens(except:
 x-html   v-html   dangerouslySetInnerHTML
 prefix('admin')   (without auth middleware?)   Route::get( ... delete|remove|approve|logout
 public $..Id;   (Livewire, without #[Locked]?)   from 'alpinejs'   (next to a strict CSP?)

@@ -2,6 +2,25 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
+## Unreleased (v2.1 work)
+
+### Guides
+- A default rate limits table in `references/api-abuse.md` (login, password reset, OTP, contact form, search, uploads, exports, AI calls), with the reason for each number and a Laravel example checked against the Laravel 13 docs.
+- The honeypot that returns a fake success and discards the message, checked before validation.
+- Checking that IDs sent by the client exist (`exists:` in Laravel, an async zod refine in TypeScript).
+- A clear warning that `trustProxies(at: '*')` without a proxy in front lets bots skip every IP limit.
+- Local development notes for CSP and HSTS in `references/browser-defenses.md`. The Laravel headers template no longer sends HSTS in the `local` environment.
+
+### Recipes
+- 13 new recipe files: register and login with password reset, contact form, uploads, checkout with payment webhooks (Midtrans, Xendit, Stripe), admin CRUD with roles, and API tokens, for Laravel (`references/recipes-laravel-*.md`) and for Next.js with Supabase (`references/recipes-nextjs-*.md`, with shared helpers). Each has steps, key code, tests, and the Security notes to end with. One file per feature, so a task loads only what it builds.
+- Checked against the official docs on 2026-12-23. The PHP passes `php -l`; the TypeScript type-checks against Next.js 16.5, @supabase/ssr 0.12, supabase-js 2.121, zod 4, and stripe 23; the Vitest tests pass; the SQL parses.
+- `references/stack-laravel.md` now uses Laravel 13's `preventRequestForgery(except: ...)` for CSRF exclusions (Laravel 11 and 12 call it `validateCsrfTokens`).
+
+### Scan
+- The CSRF exclusion check also finds Laravel 13's `preventRequestForgery(except: ...)`. Before, it only knew the Laravel 11 and 12 name.
+- `--audit` makes one finding per composer package instead of one per advisory, with the advisory count, the worst severity, and the affected versions. One package with many advisories used to fill the 15-per-rule limit and hide the others.
+- npm audit findings now say which fix is available: the version to update to, a warning when it is a major version, or that no fix exists yet.
+
 ## v2.2 (2026-12-11)
 
 Stronger tools, shaped by two real audits: a Laravel site on shared hosting and a Next.js and Supabase app.

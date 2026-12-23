@@ -60,7 +60,8 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
 
-        if ($request->isSecure()) {
+        // Browsers remember HSTS, so never send it from a local site (see browser-defenses.md).
+        if ($request->isSecure() && ! app()->environment('local')) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
 

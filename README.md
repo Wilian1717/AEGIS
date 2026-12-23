@@ -96,13 +96,15 @@ laravel.idor | app/Http/Controllers/Admin/* | 2027-06-30 | admin only, every rou
 ```
 aegis/
 ├── SKILL.md            # the main playbook Claude reads when Aegis turns on
-├── references/         # 17 short guides, opened only when a task needs them
+├── references/         # 17 topic guides and 13 feature recipes, opened only when a task needs them
 │   ├── levels.md       # full checklist for each defense level
 │   ├── threat-modeling.md, auth-sessions.md, access-control.md,
 │   ├── injection-xss-ssrf.md, browser-defenses.md, file-uploads.md,
 │   ├── api-abuse.md, config-deploy.md, dependencies.md, logging-monitoring.md,
 │   ├── payments-privacy.md, self-hosted-lan.md, ai-llm-security.md,
 │   ├── security-testing.md, stack-laravel.md, stack-nextjs-supabase.md
+│   ├── recipes-laravel-*.md  # auth, contact form, uploads, payments, admin, API tokens
+│   ├── recipes-nextjs-*.md   # the same for Next.js with Supabase, plus shared helpers
 ├── scripts/
 │   ├── aegis_scan.py   # static scan of code and config (Python standard library only)
 │   └── aegis_probe.py  # polite, read-only check of a live site you own
@@ -129,8 +131,9 @@ Aegis loads only what a task needs:
 | Part | When it loads | About |
 |---|---|---|
 | Name and description | Always | 230 tokens |
-| SKILL.md | When a task touches security | 3,900 tokens |
+| SKILL.md | When a task touches security | 4,150 tokens |
 | Each guide | Only the ones the task needs | 550 to 2,700 tokens |
+| Each feature recipe | Only the one being built | 900 to 3,200 tokens |
 | Scan scripts | Run, never read | 0 tokens |
 
 A secure login task adds about 7,500 tokens; a full project audit about 14,000.
@@ -154,6 +157,7 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
+- **Unreleased** (v2.1 work): default rate limits table, fake-success honeypot, ID checks, local development notes for CSP and HSTS; secure feature recipes for Laravel and Next.js (login, reset, contact form, upload, checkout, admin, API tokens, webhooks); the CSRF check knows Laravel 13's `preventRequestForgery`; `--audit` shows one finding per composer package and the npm fix version.
 - **v2.2** (2026-12-11): far fewer scan false alarms; 15 new scan checks for Laravel, Next.js, and Supabase, including secrets in git history; `.aegisignore` and SARIF; `--audit` splits shipping and dev-only packages; probe CDN and Supabase checks; the audit scorecard; 5 new templates.
 - **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates; guides for AI features, threat modeling, and security testing.
 - **v1.0** (2026-12-10): first version, `web-security-defense`.

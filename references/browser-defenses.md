@@ -58,6 +58,12 @@ Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'
 - Laravel with Vite: `Vite::useCspNonce()` adds nonces to Vite's tags. Next.js: generate the nonce in `proxy.ts` (called `middleware.ts` before Next.js 16) following the Next.js CSP guide. Nonces make pages render dynamically.
 - Payment popups (Midtrans Snap, Xendit) need their domains in `script-src`, `frame-src`, and `connect-src`. Take the list from the provider's docs.
 
+### Production only, and local development
+
+- Send HSTS only in production, over HTTPS. Browsers remember it, so if `https://localhost` or a local `.test` site sends it once, the browser forces HTTPS on that host until it expires (in Chrome, clear it at `chrome://net-internals/#hsts`). `assets/laravel/SecurityHeaders.php` skips HSTS in the `local` environment and on plain HTTP.
+- During `npm run dev`, Vite serves scripts and its hot-reload websocket from the dev server (Laravel writes its address to `public/hot`, usually port 5173), and a strict CSP blocks them. Keep the CSP report-only locally, or add the dev server to `script-src` and `connect-src` only when the app runs locally. Test the enforced policy on a production build (`npm run build`), because that is what visitors get.
+- Next.js in development needs `'unsafe-eval'` for React's debugging tools. `assets/nextjs/proxy.ts` adds it only when `NODE_ENV` is `development`. It must never reach production.
+
 ## Cookies
 
 ```

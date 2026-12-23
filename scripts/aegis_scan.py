@@ -247,7 +247,8 @@ RULES = [
          "Confirm each skipped middleware is safe to skip; never auth or CSRF without another check.",
          suffixes=PHP_SUFFIXES),
     Rule("php.csrf-except", "low", "CSRF exceptions configured",
-         r"validateCsrfTokens\(\s*except|protected\s+\$except\s*=",
+         # preventRequestForgery is the Laravel 13 name; validateCsrfTokens is Laravel 11 and 12.
+         r"(?:validateCsrfTokens|preventRequestForgery)\(\s*except|protected\s+\$except\s*=",
          "Only routes that verify requests another way (signed webhooks) should be exempt.",
          suffixes=PHP_SUFFIXES),
     Rule("php.public-disk", "low", "File stored on the public disk",
@@ -1238,16 +1239,37 @@ def dev_level(level):
 
 
 def composer_advisories(composer, root, no_dev):
+    """Return {package: [(severity, title, affected versions), ...]}, one list entry per advisory."""
     cmd = [composer, "audit", "--locked", "--format=json", "--no-interaction"] + (["--no-dev"] if no_dev else [])
     p = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, timeout=180)
     data = json.loads(p.stdout or "{}")
     adv = data.get("advisories") or {}
-    items = []
+    found = {}
     if isinstance(adv, dict):
         for pkg, lst in adv.items():
             for a in (lst.values() if isinstance(lst, dict) else lst):
-                items.append((pkg, (a.get("severity") or "").lower(), a.get("title") or a.get("cve") or ""))
-    return items
+                found.setdefault(pkg, []).append(((a.get("severity") or "").lower(),
+                                                  a.get("title") or a.get("cve") or "",
+                                                  a.get("affectedVersions") or ""))
+    return found
+
+
+def composer_level(sev):
+    return "high" if sev in ("critical", "high", "") else ("medium" if sev == "medium" else "low")
+
+
+def npm_fix(v):
+    """npm audit says whether a fix exists and which version brings it."""
+    fix = v.get("fixAvailable")
+    if isinstance(fix, dict) and fix.get("name"):
+        text = "Update %s to %s" % (fix["name"], fix.get("version") or "the fixed version")
+        if fix.get("isSemVerMajor"):
+            return text + ". That is a major version, so check its upgrade notes and run your tests."
+        return text + " (npm audit fix does this)."
+    if fix is True:
+        return "Run npm audit fix."
+    return ("No fixed version yet. Check whether you can remove or replace the package, "
+            "and watch for a release.")
 
 
 def npm_vulns(npm, root, omit_dev):
@@ -1267,24 +1289,34 @@ def run_audits(root, rep):
             rep.notes.append("composer audit skipped: composer is not installed.")
         else:
             try:
-                items = composer_advisories(composer, root, no_dev=False)
+                found = composer_advisories(composer, root, no_dev=False)
                 try:
-                    prod = {pkg for pkg, _, _ in composer_advisories(composer, root, no_dev=True)}
+                    prod = set(composer_advisories(composer, root, no_dev=True))
                 except Exception:
-                    prod = {pkg for pkg, _, _ in items}
+                    prod = set(found)
                     rep.notes.append("composer audit --no-dev failed, so every package is counted as shipping.")
-                for pkg, sev, title in items:
-                    level = "high" if sev in ("critical", "high", "") else ("medium" if sev == "medium" else "low")
+                # One finding per package, not per advisory, so one package with many advisories
+                # can't fill the per-rule limit and hide the other packages.
+                order = ["high", "medium", "low"]
+                for pkg in sorted(found):
+                    advs = sorted(found[pkg], key=lambda a: order.index(composer_level(a[0])))
+                    sev, title, affected = advs[0]
+                    level = composer_level(sev)
+                    count = "%d advisories" % len(advs) if len(advs) > 1 else "1 advisory"
+                    detail = "%s, worst: %s. %s" % (count, sev or "not given (counted as high)", title.rstrip("."))
+                    if affected:
+                        detail += ". Affected versions: " + affected
                     if pkg in prod:
-                        rep.add(level, "audit.composer", "Vulnerable PHP package: " + pkg, "composer.lock", None, title[:150],
-                                "Update the package (composer update " + pkg + ") and re-run composer audit.")
+                        rep.add(level, "audit.composer", "Vulnerable PHP package: %s (%s)" % (pkg, count), "composer.lock",
+                                None, detail[:240], "Update it (composer update " + pkg + ") and re-run composer audit, "
+                                "which lists every advisory.")
                     else:
-                        rep.add(dev_level(level), "audit.composer-dev", "Vulnerable dev-only PHP package: " + pkg,
-                                "composer.lock", None, title[:150], DEV_ONLY_FIX)
-                if items:
-                    ships = len({p for p, _, _ in items if p in prod})
-                    rep.notes.append("composer audit: %d vulnerable packages ship to users, %d are dev-only."
-                                     % (ships, len({p for p, _, _ in items}) - ships))
+                        rep.add(dev_level(level), "audit.composer-dev", "Vulnerable dev-only PHP package: %s (%s)"
+                                % (pkg, count), "composer.lock", None, detail[:240], DEV_ONLY_FIX)
+                if found:
+                    ships = len([p for p in found if p in prod])
+                    rep.notes.append("composer audit: %d vulnerable packages ship to users, %d are dev-only (%d advisories)."
+                                     % (ships, len(found) - ships, sum(len(v) for v in found.values())))
                 else:
                     rep.notes.append("composer audit: no known vulnerable packages.")
             except Exception as exc:
@@ -1306,10 +1338,10 @@ def run_audits(root, rep):
                     level = {"critical": "high", "high": "high", "moderate": "medium"}.get(sev, "low")
                     if name in prod:
                         rep.add(level, "audit.npm", "Vulnerable npm package: " + name + " (" + sev + ")", "package-lock.json",
-                                None, None, "Run npm audit fix, or update the parent package that pulls it in.")
+                                None, None, npm_fix(v))
                     else:
                         rep.add(dev_level(level), "audit.npm-dev", "Vulnerable dev-only npm package: " + name + " (" + sev + ")",
-                                "package-lock.json", None, None, DEV_ONLY_FIX)
+                                "package-lock.json", None, None, npm_fix(v) + " " + DEV_ONLY_FIX)
                 if vulns:
                     ships = len([n for n in vulns if n in prod])
                     rep.notes.append("npm audit: %d vulnerable packages ship to users (npm audit --omit=dev), %d are dev-only."

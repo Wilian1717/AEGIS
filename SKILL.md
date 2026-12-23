@@ -30,7 +30,7 @@ Two add-ons apply at any level: AI features (`references/ai-llm-security.md`) an
 1. **Know the stack and the surface.** Check the framework and versions (`composer.json`, `package.json`, lock files) and the deployment: shared hosting, VPS, Vercel, Docker, or a local server on a shop's network. List what the change touches: auth, user input, database, files, outbound requests, payments, admin, APIs, AI, config.
 2. **Pick the level** with the table above. For a new app or a major feature (payments, roles, uploads, public API, offline sync, AI), run the quick threat model in `references/threat-modeling.md` first.
 3. **Read only the references you need** from the map below. A small change usually needs one or two.
-4. **Write it secure by default.** Use the framework's built-in features first, and adapt the templates in `assets/` instead of writing configs from scratch. Basic defenses (validation, authorization checks, escaping, CSRF, rate limits on auth) need no permission; add them. Ask first only when a defense changes something users will notice, such as MFA, lockouts, stricter password rules, or a CSP that might block a third-party script.
+4. **Write it secure by default.** Use the framework's built-in features first, and adapt the templates in `assets/` instead of writing configs from scratch. For a common feature (login, password reset, contact form, upload, checkout, admin CRUD, API tokens, webhooks), start from its recipe file in the map below. Basic defenses (validation, authorization checks, escaping, CSRF, rate limits on auth) need no permission; add them. Ask first only when a defense changes something users will notice, such as MFA, lockouts, stricter password rules, or a CSP that might block a third-party script.
 5. **Verify.** Run `scripts/aegis_scan.py` on the project. For a running site the user owns, run `scripts/aegis_probe.py`. Add tests for authorization rules and risky input, because those checks are the ones that silently break in later refactors. Run the dependency audits when packages changed.
 6. **Report** with the Security notes block below.
 
@@ -72,6 +72,8 @@ These apply to every change, in any stack.
 | Security tests, scanners, CI pipelines, pentest preparation, ASVS | `references/security-testing.md` |
 | Laravel (Blade, Inertia, Livewire, Alpine) | `references/stack-laravel.md` |
 | Next.js, React, Supabase | `references/stack-nextjs-supabase.md` |
+| Building a common feature in Laravel (read only the one you need) | Register, login, password reset: `references/recipes-laravel-auth.md`. Contact form: `references/recipes-laravel-contact-form.md`. Uploads: `references/recipes-laravel-uploads.md`. Checkout and payment webhooks: `references/recipes-laravel-payments.md`. Admin CRUD: `references/recipes-laravel-admin.md`. Sanctum API tokens: `references/recipes-laravel-api-tokens.md` |
+| The same in Next.js with Supabase (each uses `references/recipes-nextjs-helpers.md`) | `references/recipes-nextjs-auth.md`, `references/recipes-nextjs-contact-form.md`, `references/recipes-nextjs-uploads.md`, `references/recipes-nextjs-payments.md`, `references/recipes-nextjs-admin.md`, `references/recipes-nextjs-api-keys.md` (Route Handler API keys) |
 
 For other stacks, apply the core rules and the topic references, and look up that framework's official security docs for its built-in equivalents.
 
