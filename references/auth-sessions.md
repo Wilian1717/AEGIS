@@ -50,6 +50,7 @@ Contents: passwords, login protection, sessions and cookies, tokens, password re
 
 - OTP codes: 6 or more digits, valid for about 5 minutes, single use, at most about 5 attempts per code, rate limited per phone or email and per IP, and compared in constant time (`hash_equals`, `crypto.timingSafeEqual`). Throttle sending too: every SMS or WhatsApp message costs money and can be used to spam someone.
 - Short staff PINs (4 to 6 digits) are only safe on top of a trusted device session, such as a registered POS terminal with its own token. Never accept a PIN as the only login from the internet.
+- Keep PIN sign-in for roles that only take orders and payments. Owner, manager, and admin accounts that can change prices, refunds, stock, or users need a full login with MFA, never a PIN, even on a registered device. Enforce it in code (the PIN endpoint refuses those roles), not only in the docs.
 - Prefer "tap your name, then enter your PIN" over PIN-only sign-in. With PIN-only, every guessed PIN belongs to someone, and the system has to reveal when a chosen PIN is already taken.
 - Store PINs hashed, lock them after a few failures, and require a manager or a full login to unlock.
 - SMS OTP is the weakest second factor (SIM swap). For owners and admins, prefer an authenticator app (TOTP) or passkeys.

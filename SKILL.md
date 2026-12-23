@@ -121,7 +121,7 @@ Before writing a feature, run through these questions. They catch most design-le
 
 When asked to audit, check, or secure existing code:
 
-1. Run `scripts/aegis_scan.py` (with `--audit` when the tools exist) and, if a live URL the user owns is in scope, `scripts/aegis_probe.py`.
+1. Run `scripts/aegis_scan.py` (with `--audit` when the tools exist) and, if a live URL the user owns is in scope, `scripts/aegis_probe.py`. Give every finding a verdict in the report (real, not real, or needs a look), Low and Info ones too: an Info finding often points at logic that reads fine, like an admin count that shows 0 once RLS is right.
 2. Map the entry points: routes, controllers, API handlers, server actions, webhooks, scheduled jobs, queue workers, websocket channels, AI tools.
 3. For each one, check authentication, authorization (including per-record checks), input validation, output encoding, and rate limiting.
 4. Search for the danger patterns listed in the stack reference.

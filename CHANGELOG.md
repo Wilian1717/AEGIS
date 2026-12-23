@@ -18,6 +18,11 @@ All notable changes to Aegis. Dates are when the version was finished.
 - The Next.js helpers include a `proxy.ts` that refreshes the Supabase session, and Aegis now adds a small missing piece like this instead of only listing it as open.
 - `references/stack-laravel.md` now uses Laravel 13's `preventRequestForgery(except: ...)` for CSRF exclusions (Laravel 11 and 12 call it `validateCsrfTokens`).
 
+### From the with/without test (test 2)
+- Audits now give every scan finding a verdict, Low and Info included, so logic issues like an admin count that shows 0 under RLS aren't dropped.
+- PIN sign-in is only for roles that take orders and payments; owner, manager, and admin accounts need a full login with MFA, enforced in code.
+- The Next.js guide gives the fixed versions: React2Shell in 16.0.7, later RSC fixes in 16.0.10 and 16.0.11 (checked on nextjs.org and react.dev).
+
 ### Scan
 - The CSRF exclusion check also finds Laravel 13's `preventRequestForgery(except: ...)`. Before, it only knew the Laravel 11 and 12 name.
 - `--audit` makes one finding per composer package instead of one per advisory, with the advisory count, the worst severity, and the affected versions. One package with many advisories used to fill the 15-per-rule limit and hide the others.
