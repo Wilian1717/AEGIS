@@ -16,6 +16,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -30,13 +31,14 @@ PROBE = ROOT / "scripts" / "aegis_probe.py"
 PY = [sys.executable, "-I", "-X", "utf8"]
 
 SCAN_TARGETS = ["laravel-vuln", "next-vuln", "next-clean", "laravel-clean", "laravel-edge"]
+# The two test sites keep these names (and their tests/expected/ files) even when they run on other ports.
 PROBE_PORTS = [8801, 8802]
 # Targets that must also pass a Medium threshold (exit code 0), from the CLAUDE.md baseline.
 # laravel-edge holds probably-safe code, so it may show Low leads but never Medium or High.
 MUST_PASS = {"scan-laravel-clean": "medium", "scan-next-clean": "medium", "scan-laravel-edge": "medium", "probe-8802": "medium"}
 ORDER = ["high", "medium", "low", "info"]
 # 8801 also serves a fake Supabase API, so the anonymous row-count check runs there.
-PROBE_EXTRA = {8801: ["--supabase-url", "http://127.0.0.1:8801", "--anon-key", "test-anon-key",
+PROBE_EXTRA = {8801: ["--supabase-url", "http://127.0.0.1:{port}", "--anon-key", "test-anon-key",
                       "--tables", "expenses,profiles,admin_config,ghost_table"]}
 
 
@@ -52,22 +54,44 @@ def port_open(port):
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def free_ports(count):
+    """Ask the OS for unused local ports. The sockets stay open together so the ports differ."""
+    socks = [socket.socket(socket.AF_INET, socket.SOCK_STREAM) for _ in range(count)]
+    try:
+        for s in socks:
+            s.bind(("127.0.0.1", 0))
+        return [s.getsockname()[1] for s in socks]
+    finally:
+        for s in socks:
+            s.close()
+
+
 def start_probe_servers():
-    """Start tests/probe_server.py, or reuse it if it is already running."""
-    if all(port_open(p) for p in PROBE_PORTS):
-        return None
-    proc = subprocess.Popen(PY + [str(TESTS / "probe_server.py")], cwd=str(ROOT),
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Start tests/probe_server.py and return (process, ports). A copy already running on the
+    default ports is reused. If only one default port is taken (by another program), the test
+    sites run on two free ports instead."""
+    busy = [port_open(p) for p in PROBE_PORTS]
+    if all(busy):
+        return None, list(PROBE_PORTS)
+    ports = free_ports(2) if any(busy) else list(PROBE_PORTS)
+    errors = tempfile.TemporaryFile()
+    proc = subprocess.Popen(PY + [str(TESTS / "probe_server.py")] + [str(p) for p in ports], cwd=str(ROOT),
+                            stdout=subprocess.DEVNULL, stderr=errors)
     deadline = time.time() + 15
     while time.time() < deadline:
-        if all(port_open(p) for p in PROBE_PORTS):
-            return proc
+        if all(port_open(p) for p in ports):
+            errors.close()
+            return proc, ports
         if proc.poll() is not None:
             break
         time.sleep(0.2)
     proc.kill()
-    raise RuntimeError("could not start tests/probe_server.py on ports 8801 and 8802 "
-                       "(is another program using them?)")
+    proc.wait()
+    errors.seek(0)
+    detail = errors.read().decode("utf-8", "replace").strip()
+    errors.close()
+    raise RuntimeError("could not start tests/probe_server.py on ports %d and %d%s"
+                       % (ports[0], ports[1], (":\n" + detail) if detail else " (no error output)"))
 
 
 def scan_item(f):
@@ -233,14 +257,15 @@ def main():
 
     if not args.skip_probe:
         try:
-            server = start_probe_servers()
+            server, ports = start_probe_servers()
         except RuntimeError as e:
             print("FAIL  probe                  " + str(e))
             return 1
         try:
-            for port in PROBE_PORTS:
-                name = "probe-%d" % port
-                cmd = PY + [str(PROBE), "http://127.0.0.1:%d" % port, "--timeout", "5"] + PROBE_EXTRA.get(port, [])
+            for label, port in zip(PROBE_PORTS, ports):
+                name = "probe-%d" % label
+                extra = [a.replace("{port}", str(port)) for a in PROBE_EXTRA.get(label, [])]
+                cmd = PY + [str(PROBE), "http://127.0.0.1:%d" % port, "--timeout", "5"] + extra
                 items, problem = collect(name, cmd, probe_item)
                 results.append(compare(name, items, problem, args.update))
         finally:

@@ -4,6 +4,7 @@ Run from the repo root:  python tests/probe_server.py   (stop it with Ctrl+C)
 """
 import base64
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -111,8 +112,10 @@ class Secure(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    servers = [ThreadingHTTPServer(("127.0.0.1", 8801), Vuln), ThreadingHTTPServer(("127.0.0.1", 8802), Secure)]
+    # Optional ports: python tests/probe_server.py 9001 9002 (run_tests.py uses this when 8801 or 8802 is taken).
+    vuln_port, secure_port = (int(a) for a in sys.argv[1:3]) if len(sys.argv) >= 3 else (8801, 8802)
+    servers = [ThreadingHTTPServer(("127.0.0.1", vuln_port), Vuln), ThreadingHTTPServer(("127.0.0.1", secure_port), Secure)]
     for s in servers:
         threading.Thread(target=s.serve_forever, daemon=True).start()
-    print("test servers on 8801 (misconfigured) and 8802 (hardened)", flush=True)
+    print("test servers on %d (misconfigured) and %d (hardened)" % (vuln_port, secure_port), flush=True)
     threading.Event().wait()
