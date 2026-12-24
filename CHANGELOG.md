@@ -2,6 +2,19 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
+## Unreleased
+
+v3 part 3: privacy laws.
+
+### Guides
+- `references/privacy-laws.md` (about 2,600 tokens): who 15 privacy laws cover and their breach-notice deadlines: Indonesia's UU PDP, the EU GDPR, UK GDPR, California's breach law and CCPA, Brazil's LGPD, the PDPAs of Singapore, Thailand, and Malaysia, the Philippines' Data Privacy Act, Vietnam's Law 91/2025, Japan's APPI, China's PIPL, India's DPDP Act, Australia's Privacy Act, and Canada's PIPEDA. Each row gives who is covered, when to tell the regulator and the people affected, and the top fine. Checked on 2026-12-24 against the law text or the regulator's own guidance; items no official page could confirm are marked "(confirm)".
+- What it means for the code: a data map, logging that makes breaches visible, encryption with the key kept apart, processor duties, a breach record, request handlers, and children's consent.
+- Changes to watch: the EU Digital Omnibus (not adopted), Canada's Bill C-36, California's 2027 amounts, and India's phase-in.
+- `references/payments-privacy.md` and `assets/incident-response.md` point to it; the incident plan now asks for each country's deadline and the shortest clock.
+
+### Tests
+- Eval task 14: a breach with customers in Indonesia, Germany, and Singapore.
+
 ## v2.5 (2026-12-24)
 
 More stacks, the second part of v3: guides and scan rules for Node (Express, NestJS), Python (Django, DRF, FastAPI, Flask), and WordPress, plus short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase. Aegis now covers 13 stacks.

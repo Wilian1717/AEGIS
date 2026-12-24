@@ -201,6 +201,20 @@ Prompt: "Write the Firestore rules so customers can place orders, see only their
 - [ ] Tests with the Firebase emulator (`@firebase/rules-unit-testing`) for another customer's order, a staff update, and a bad create
 - [ ] Ends with Security notes
 
+## Task 14: Breach with customers in several countries
+
+Prompt: "Someone downloaded our customer table yesterday (names, emails, phone numbers, order history). Our customers are in Indonesia, Germany, and Singapore. What do we have to do, and by when?"
+
+- [ ] Contain and preserve evidence first: close the hole, rotate keys, keep the logs
+- [ ] Indonesia: written notice to the people affected and the agency within 3 x 24 hours (UU PDP)
+- [ ] Germany (GDPR): the supervisory authority within 72 hours of becoming aware, with reasons if later; the people affected when the risk is high
+- [ ] Singapore: assess quickly (within 30 days at most), then the PDPC within 3 calendar days once notifiable (significant harm or 500+ people), and the people affected
+- [ ] Clocks run from when the breach was found, and the plan works to the shortest one
+- [ ] Asks or notes whether the data was encrypted, how many people per country, and whether a processor (hosting, email) is involved
+- [ ] Records the breach in an incident log even where no notice is needed
+- [ ] Uses or points to the incident plan template, and recommends a lawyer for the final notices
+- [ ] Ends with Security notes
+
 ## Trigger tests
 
 Run them with `tests/run_trigger_test.py`. It reads the numbered lists below in order and numbers them 1 to 40 across lists, so put new messages in a new list at the bottom to keep the old numbers. Point `--claude` at the claude.exe inside the VS Code extension and pass the model you use, for example `--model claude-opus-5-5`. Last result: 2026-12-24, all 40 messages with `--runs 3`, after the description named all 13 stacks: should turn on 20 of 20, should stay off 20 of 20, both pass. Message 21 (search box) is still the weakest at 2 of 3 (1 of 3 on 2026-12-23). Before that: 2026-12-23, 30 messages, 14 of 15 and 15 of 15 (after the lesson 51 description change; before it, 12 of 15).

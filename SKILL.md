@@ -67,6 +67,7 @@ These apply to every change, in any stack.
 | Installing or updating packages, CDN scripts, CI/CD, SBOMs, shipping updates | `references/dependencies.md` |
 | Logging, monitoring, alerts, incident response | `references/logging-monitoring.md` |
 | Payments (Midtrans, Xendit, Stripe), customer and staff personal data, UU PDP and PP 33/2026 | `references/payments-privacy.md` |
+| Users outside Indonesia, or a breach notice: which privacy laws apply (GDPR, UK, California, Brazil, Singapore, Thailand, Malaysia, Philippines, Vietnam, Japan, China, India, Australia, Canada) and their deadlines | `references/privacy-laws.md` |
 | Apps on a local server or LAN (POS, kiosks, office tools), PWAs, offline sync, device logins | `references/self-hosted-lan.md` |
 | Chatbots, AI search, summaries, AI agents with tools, anything that sends text to a model | `references/ai-llm-security.md` |
 | Security tests, scanners, CI pipelines, pentest preparation, ASVS | `references/security-testing.md` |

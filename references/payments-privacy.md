@@ -29,4 +29,5 @@
 - Set retention periods, and delete or anonymize data you no longer need.
 - Don't copy production personal data into development or test environments without masking it.
 - Marketing messages by WhatsApp or email need opt-in and an easy opt-out.
+- When users are outside Indonesia (EU, UK, California, Singapore, Australia, and others), read `references/privacy-laws.md` for which laws apply and their breach-notice deadlines.
 - Flag legal and compliance questions, but leave the final call to a qualified lawyer.

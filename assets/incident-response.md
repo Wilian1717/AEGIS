@@ -36,6 +36,8 @@ UU PDP Article 46 requires a written notice to the affected people and to the da
 
 If you are a processor for clients (for example, software you sell to restaurants), tell the affected clients right away so they can notify their own customers. Have a lawyer review the notice whenever possible.
 
+If affected people live in other countries, their laws run their own clocks, often shorter (72 hours under the GDPR, 3 business days in Brazil, 3 to 5 days for a first report in Japan). List the countries here, with each deadline from `references/privacy-laws.md`, and work to the shortest one.
+
 ## Fix and recover
 
 1. Find the root cause and fix it, then search the code for the same bug elsewhere.
