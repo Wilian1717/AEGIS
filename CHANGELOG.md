@@ -4,6 +4,8 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 ## Unreleased
 
+The skill description now names every stack with a guide (Laravel, Next.js, Supabase, Node, Django, FastAPI, Flask, WordPress, Rails, Spring, ASP.NET, Go, Firebase). The wording was tightened to fit the 1,024-character limit without dropping a topic or trigger.
+
 v3 part 2d: short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase.
 
 ### Guides
