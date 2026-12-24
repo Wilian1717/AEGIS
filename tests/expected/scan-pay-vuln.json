@@ -1,0 +1,60 @@
+{
+  "target": "scan pay-vuln",
+  "summary": "6 high, 3 low",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "pay.stripe-skip-verify",
+      "file": "src/dev-webhook.js",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "pay.webhook-unverified",
+      "file": "app/Http/Controllers/AdyenWebhookController.php",
+      "line": 8
+    },
+    {
+      "severity": "high",
+      "rule": "pay.webhook-unverified",
+      "file": "app/Http/Controllers/MidtransController.php",
+      "line": 8
+    },
+    {
+      "severity": "high",
+      "rule": "pay.webhook-unverified",
+      "file": "internal/xendit/callback.go",
+      "line": 16
+    },
+    {
+      "severity": "high",
+      "rule": "pay.webhook-unverified",
+      "file": "payments/razorpay_hook.py",
+      "line": 6
+    },
+    {
+      "severity": "high",
+      "rule": "pay.webhook-unverified",
+      "file": "src/paypal.js",
+      "line": 3
+    },
+    {
+      "severity": "low",
+      "rule": "pay.signature-plain-compare",
+      "file": "lib/stripe-manual.ts",
+      "line": 4
+    },
+    {
+      "severity": "low",
+      "rule": "pay.signature-plain-compare",
+      "file": "webhooks/shipping.py",
+      "line": 5
+    },
+    {
+      "severity": "low",
+      "rule": "pay.webhook-check-elsewhere",
+      "file": "app/api/stripe/legacy/route.ts",
+      "line": 3
+    }
+  ]
+}

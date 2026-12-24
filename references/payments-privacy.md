@@ -4,7 +4,7 @@
 
 - Never handle raw card numbers. Use the gateway's hosted checkout or SDK (Midtrans Snap, Xendit Invoices or Payment Links, Stripe Checkout or Elements). That keeps most PCI DSS requirements off your plate.
 - Compute amounts on the server from database prices. Never trust a total sent by the client.
-- Mark an order paid only after a verified webhook, ideally confirmed with a status check against the gateway's API (see `api-abuse.md`). A customer's screenshot of a successful QRIS or bank transfer is not proof of payment.
+- Mark an order paid only after a verified webhook, ideally confirmed with a status check against the gateway's API (see `api-abuse.md`, and `references/payments-webhooks.md` for each provider's signature). A customer's screenshot of a successful QRIS or bank transfer is not proof of payment.
 - Server keys stay on the server; only client keys go to the front end. Use sandbox keys in development.
 - Make payment creation and webhook handling idempotent (one idempotency key per order) so double taps and retried callbacks never charge or credit twice.
 - Refunds and voids need a specific permission, an audit log entry, and manager approval above a threshold.

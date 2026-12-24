@@ -32,7 +32,7 @@ PY = [sys.executable, "-I", "-X", "utf8"]
 
 SCAN_TARGETS = ["laravel-vuln", "next-vuln", "next-clean", "laravel-clean", "laravel-edge", "node-vuln", "node-clean",
                 "py-vuln", "py-clean", "py-flask", "wp-vuln", "wp-clean",
-                "more-vuln", "more-clean"]
+                "more-vuln", "more-clean", "pay-vuln", "pay-clean"]
 # The two test sites keep these names (and their tests/expected/ files) even when they run on other ports.
 PROBE_PORTS = [8801, 8802]
 # Targets that must also pass a Medium threshold (exit code 0), from the CLAUDE.md baseline.
@@ -40,6 +40,7 @@ PROBE_PORTS = [8801, 8802]
 MUST_PASS = {"scan-laravel-clean": "medium", "scan-next-clean": "medium", "scan-laravel-edge": "medium",
              "scan-node-clean": "medium",
              "scan-py-clean": "medium", "scan-py-flask": "medium", "scan-wp-clean": "medium", "scan-more-clean": "medium",
+             "scan-pay-clean": "medium",
              "probe-8802": "medium"}
 ORDER = ["high", "medium", "low", "info"]
 # 8801 also serves a fake Supabase API, so the anonymous row-count check runs there.

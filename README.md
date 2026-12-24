@@ -106,12 +106,12 @@ laravel.idor | app/Http/Controllers/Admin/* | 2027-06-30 | admin only, every rou
 ```
 aegis/
 ├── SKILL.md            # the main playbook Claude reads when Aegis turns on
-├── references/         # 26 topic guides and 13 feature recipes, opened only when a task needs them
+├── references/         # 27 topic guides and 13 feature recipes, opened only when a task needs them
 │   ├── levels.md       # full checklist for each defense level
 │   ├── threat-modeling.md, auth-sessions.md, access-control.md,
 │   ├── injection-xss-ssrf.md, browser-defenses.md, file-uploads.md,
 │   ├── api-abuse.md, config-deploy.md, dependencies.md, logging-monitoring.md,
-│   ├── payments-privacy.md, privacy-laws.md, self-hosted-lan.md, ai-llm-security.md,
+│   ├── payments-privacy.md, payments-webhooks.md, privacy-laws.md, self-hosted-lan.md, ai-llm-security.md,
 │   ├── security-testing.md, stack-laravel.md, stack-nextjs-supabase.md,
 │   │   stack-node.md, stack-python.md, stack-wordpress.md,
 │   │   stack-rails.md, stack-spring.md, stack-dotnet.md, stack-go.md, stack-firebase.md
@@ -143,7 +143,7 @@ Aegis loads only what a task needs:
 | Part | When it loads | About |
 |---|---|---|
 | Name and description | Always | 256 tokens |
-| SKILL.md | When a task touches security | 4,300 tokens |
+| SKILL.md | When a task touches security | 4,500 tokens |
 | Each guide | Only the ones the task needs | 550 to 3,000 tokens |
 | Each feature recipe | Only the one being built | 900 to 3,200 tokens |
 | Scan scripts | Run, never read | 0 tokens |
@@ -175,6 +175,7 @@ Bug reports, false alarms, new stacks, and fixes are welcome. Read [CONTRIBUTING
 ## Changelog
 
 - **Unreleased:** privacy laws guide (`references/privacy-laws.md`): who 15 privacy laws cover and their breach-notice deadlines (Indonesia, EU, UK, California, Brazil, Singapore, Thailand, Malaysia, Philippines, Vietnam, Japan, China, India, Australia, Canada), checked on 2026-12-24 against official texts, with what each means for the code and the changes to watch; the incident plan now lists other countries' clocks.
+- **Unreleased:** payment webhooks guide (`references/payments-webhooks.md`): how Stripe, PayPal, Adyen, Razorpay, Midtrans, and Xendit sign notifications and how to verify each, checked against official SDK source on 2026-12-24. Four scan rules for unverified handlers, Stripe's skip-verification call, and plain signature comparisons; new `pay-vuln` and `pay-clean` fixtures; 0 false High on 16 public payment repos.
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
 - **v2.5** (2026-12-24): the description names all 13 stacks, and the trigger test passed with 10 new messages for them (40 messages, 3 runs each: 20 of 20 on, 20 of 20 off), and test 2 with 5 new-stack tasks scored 99% with Aegis vs 71% without; short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase (one small guide each) with 38 scan rules and 3 project checks (SQL built from strings, unescaped output, shell commands, CSRF turned off, open redirects, unsafe deserialization, TLS checks off, secrets in appsettings, Actuator and H2 exposure, `text/template`, server timeouts, open or test-mode Firebase rules, CORS with any origin and credentials, unsupported Rails and .NET versions, Gin's proxy trust). WordPress guide (`references/stack-wordpress.md`) with 17 scan checks (SQL built with variables in `$wpdb`, REST routes without `permission_callback`, AJAX and admin-post handlers that skip the nonce or capability check, `is_admin()` as a permission check, unescaped request data in output, `wp_redirect`, `unserialize` and `extract` on request data, logins by a request ID, raw uploads, `wp-config.php` debug, salts, file editing, committed secrets, missing headers and login limits, and a WordPress version table); the probe checks WordPress sites for an old version, a public `debug.log`, the REST users list, and XML-RPC. Python guide for Django, DRF, FastAPI, and Flask (`references/stack-python.md`) with 26 scan checks (raw SQL with f-strings or %, shell commands, eval, mass assignment from the request, secret keys and DEBUG in code, TLS off, unverified JWTs, pickle and unsafe YAML, `|safe` and `mark_safe`, open redirects, file paths, `fields = "__all__"`, tar extraction, proxy trust, DRF's open default, Django deployment settings, a Django version table). Node guide for Express and NestJS (`references/stack-node.md`, facts checked 2026-12-24) and 16 scan rules for it: raw SQL with variables, mass assignment from `req.body`, shell commands, session secrets in code, `trust proxy` true, file paths and redirects from the request, error stacks, MongoDB `$where`, ValidationPipe without whitelist, unvalidated Nest bodies, missing security headers, and more.

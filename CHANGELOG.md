@@ -4,7 +4,7 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 ## Unreleased
 
-v3 part 3: privacy laws.
+v3 part 3: privacy laws and payment webhooks.
 
 ### Guides
 - `references/privacy-laws.md` (about 2,600 tokens): who 15 privacy laws cover and their breach-notice deadlines: Indonesia's UU PDP, the EU GDPR, UK GDPR, California's breach law and CCPA, Brazil's LGPD, the PDPAs of Singapore, Thailand, and Malaysia, the Philippines' Data Privacy Act, Vietnam's Law 91/2025, Japan's APPI, China's PIPL, India's DPDP Act, Australia's Privacy Act, and Canada's PIPEDA. Each row gives who is covered, when to tell the regulator and the people affected, and the top fine. Checked on 2026-12-24 against the law text or the regulator's own guidance; items no official page could confirm are marked "(confirm)".
@@ -12,8 +12,18 @@ v3 part 3: privacy laws.
 - Changes to watch: the EU Digital Omnibus (not adopted), Canada's Bill C-36, California's 2027 amounts, and India's phase-in.
 - `references/payments-privacy.md` and `assets/incident-response.md` point to it; the incident plan now asks for each country's deadline and the shortest clock.
 
+- `references/payments-webhooks.md` (about 1,900 tokens): how Stripe, PayPal, Adyen, Razorpay, Midtrans, and Xendit sign their notifications and how to verify each (header or field, signed string, SDK helper, replay window, duplicates, which status means paid), plus seven rules for every provider. Checked on 2026-12-24 against each provider's official SDK source and docs. `SKILL.md`, `references/api-abuse.md`, and `references/payments-privacy.md` point to it.
+
+### Scanner
+- `pay.webhook-unverified` (High): a file reads the request and acts on a paid event from one of the six providers, and the project has no signature check for that provider.
+- `pay.webhook-check-elsewhere` (Low): the same, but another file that names the provider has a check (a middleware or helper this route may not run). A route that imports that file is skipped.
+- `pay.stripe-skip-verify` (High): `constructEventWithoutVerification` outside tests.
+- `pay.signature-plain-compare` (Low): a signature or webhook token compared with `==` instead of a constant-time function. Results such as `isSignatureVerified === 1`, length checks, and `typeof` are skipped.
+- False alarm check on 16 public payment repos (official samples and SDKs for all six providers, and community Midtrans, Xendit, and Razorpay projects): 0 High, 2 real Low leads (Midtrans signatures compared with `==`).
+
 ### Tests
 - Eval task 14: a breach with customers in Indonesia, Germany, and Singapore.
+- New fixtures `pay-vuln` (6 High, 3 Low) and `pay-clean` (0 findings, must pass at Medium). The other baselines did not change.
 
 ## v2.5 (2026-12-24)
 

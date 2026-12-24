@@ -91,6 +91,8 @@ public function send(Request $request)
 
 ## Webhooks (payments, WhatsApp, marketplaces)
 
+For each payment provider's signature (Stripe, PayPal, Adyen, Razorpay, Midtrans, Xendit), see `references/payments-webhooks.md`.
+
 - Verify the provider's signature, using a constant-time comparison, before trusting anything in the request. Examples:
   - Midtrans: `signature_key` must equal the SHA-512 of `order_id + status_code + gross_amount + server_key`.
   - Xendit: the `x-callback-token` header must equal your callback verification token.

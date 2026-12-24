@@ -766,6 +766,101 @@ def rtdb_check(m, text, info):
             "check on $uid for anything private.")
 
 
+# Payment webhooks (v3 part 3b): a handler that acts on a paid event must check the provider's signature.
+PAY_CODE_SUFFIXES = JS_SUFFIXES + PHP_SUFFIXES + PY_SUFFIXES + (".rb", ".go", ".java", ".kt", ".cs")
+PAY_TEST_PATH = TESTS_PATH + "|" + NODE_TEST_PATH + "|" + PY_TEST_PATH + "|" + OTHER_TEST_PATH
+CONSTANT_TIME_RX = re.compile(r"hash_equals|timingSafeEqual|compare_digest|secure_compare|ConstantTimeCompare"
+                              r"|FixedTimeEquals|MessageDigest\.isEqual|safeEqual|constant_time|secureCompare")
+
+
+def plain_compare_check(m, text, info):
+    """Skip a comparison that already sits in a constant-time call, or that only tests for empty."""
+    start = text.rfind("\n", 0, m.start()) + 1
+    end = text.find("\n", m.end())
+    line = text[start:end if end != -1 else len(text)]
+    if CONSTANT_TIME_RX.search(line) or re.search(r"typeof\b|\.length\b|\blen\(|strlen\(|\.Length\b|\.size\(\)", line):
+        return "skip"
+    # A result about the signature (isSignatureVerified === 1, signatureValid == true) is not the signature.
+    names = re.findall(r"(?i)\w*(?:signature|callback[_-]?token|webhook[_-]?token)\w*", m.group(0))
+    if names and all(re.search(r"(?i)verif|valid|match|result|status|count|name|required|enabled|missing", n)
+                     for n in names):
+        return "skip"
+    return None
+
+
+# (name, marker of a handler that acts on the event, extra words the file must contain, verification markers)
+PAY_PROVIDERS = [
+    ("Stripe",
+     r"""["'](?:checkout\.session\.(?:completed|async_payment_succeeded)|payment_intent\.succeeded"""
+     r"""|invoice\.(?:paid|payment_succeeded)|charge\.succeeded)["']""",
+     None,
+     r"construct_?[Ee]vent(?!WithoutVerification)|ConstructEvent|[Ss]tripe[-_][Ss]ignature|STRIPE_SIGNATURE"),
+    ("PayPal",
+     r"""["'](?:PAYMENT\.CAPTURE\.COMPLETED|CHECKOUT\.ORDER\.(?:APPROVED|COMPLETED)|PAYMENT\.SALE\.COMPLETED)["']""",
+     None,
+     r"verify[-_]webhook[-_]signature|[vV]erifyWebhookSignature|(?i:paypal[-_]transmission[-_]sig)"),
+    ("Adyen", r"notificationItems|NotificationRequestItem", r"eventCode",
+     r"(?i:hmac_?signature)|HmacValidator|HMACValidator|validateHMAC|isValidHmac|(?i:is_?valid_?hmac)"),
+    ("Razorpay", r"""razorpay_payment_id|["'](?:payment\.captured|order\.paid)["']""", r"(?i:razorpay)",
+     r"(?i:x-razorpay-signature|razorpay_signature)|[vV]alidateWebhookSignature|[vV]erify_?[Ww]ebhook_?[Ss]ignature"
+     r"|[vV]erify_?[Pp]ayment_?[Ss]ignature|validatePaymentVerification|createHmac|hash_hmac|hmac\.new|HMACSHA256"),
+    ("Midtrans", r"""["']settlement["']""", r"transaction_status",
+     r"signature_key|Midtrans\\Notification|new Notification\(|transaction\.(?:notification|status)\(|Transaction::status\("),
+    ("Xendit", r"""["']PAID["']""", r"(?i:xendit)|external_id",
+     r"(?i:x-callback-token|callback_?token|webhook_?token|HTTP_X_CALLBACK_TOKEN)"),
+]
+PAY_PROVIDERS = [(n, re.compile(h), re.compile(w) if w else None, re.compile(v)) for n, h, w, v in PAY_PROVIDERS]
+PAY_REQUEST_RX = re.compile(r"req\.(?:body|rawBody|text\(\)|json\(\))|request\.(?:body|data|POST|get_json|json\(\)|text\(\)|form)"
+                            r"|\$request->|\$_POST|php://input|params\[|params\.(?:require|permit)|ShouldBind|BindJSON"
+                            r"|c\.Bind|@RequestBody|\[FromBody\]|Request\.Body|r\.Body")
+PAY_REGISTER_RX = re.compile(r"enabled_events|event_types|eventTypes")
+
+
+def pay_imports(text, stem):
+    """True when the file imports a local file whose name is `stem` (a path in JS, PHP, or Go, a module in Python,
+    require_relative in Ruby). A bare package name such as 'stripe' does not count."""
+    st = re.escape(stem)
+    rxs = [r"(?im)^\s*(?:import|export)\b[^\n]*['\"][^'\"\n]*[/\\]%s(?:\.\w+)?['\"]" % st,
+           r"(?im)\brequire\(\s*['\"][^'\"\n]*[/\\]%s(?:\.\w+)?['\"]" % st,
+           r"(?im)^\s*use\s+[\w\\]*\\%s\b" % st,
+           r"(?m)^\s*(?:from\s+[\w.]*\b%s\b[\w.]*\s+import|import\s+[\w.]*\b%s\b)[^'\"\n]*$" % (st, st),
+           r"(?im)^\s*require_relative\s+['\"][^'\"\n]*\b%s['\"]" % st]
+    return any(re.search(rx, text) for rx in rxs)
+
+
+def check_payments(files, rep):
+    """A payment webhook handler (it reads the request and acts on a paid event) with no signature check in the
+    file. High when the project has no check for that provider at all, Low when another file has one."""
+    code = [(rel, text) for rel, text in files
+            if rel.lower().endswith(PAY_CODE_SUFFIXES) and not re.search(PAY_TEST_PATH, rel)
+            and not rel.lower().endswith(".d.ts")]
+    for name, handler_rx, word_rx, verify_rx in PAY_PROVIDERS:
+        # A check in another file counts only when that file also names the provider (a generic HMAC helper
+        # for some other service does not protect this handler).
+        verifiers = [rel for rel, text in code if verify_rx.search(text) and name.lower() in text.lower()]
+        for rel, text in code:
+            m = handler_rx.search(text)
+            if not m or (word_rx and not word_rx.search(text)) or verify_rx.search(text):
+                continue
+            if not PAY_REQUEST_RX.search(text) or PAY_REGISTER_RX.search(text):
+                continue
+            n = line_of(text, m.start())
+            snip = snippet(text.splitlines(), n)
+            if any(pay_imports(text, Path(v).stem) for v in verifiers):
+                continue
+            if verifiers:
+                rep.add("low", "pay.webhook-check-elsewhere",
+                        "%s webhook handler without a signature check in this file" % name, rel, n, snip,
+                        "The check lives in %s. Make sure this route runs it before trusting the event, or move the "
+                        "handler next to it. See references/payments-webhooks.md." % verifiers[0])
+            else:
+                rep.add("high", "pay.webhook-unverified",
+                        "%s webhook handler with no signature check" % name, rel, n, snip,
+                        "Anyone can post a fake 'paid' event to this URL. Verify the provider's signature on the raw "
+                        "body (or the token) before reading the event, and confirm the amount and order. See "
+                        "references/payments-webhooks.md.")
+
+
 SQL_RAW = (r"(?:DB::(?:raw|statement|select|selectOne|insert|update|delete|unprepared)"
            r"|(?:->|::)(?:whereRaw|orWhereRaw|havingRaw|orHavingRaw|orderByRaw|selectRaw|groupByRaw|fromRaw))")
 
@@ -1245,6 +1340,19 @@ RULES = [
          "assets/laravel/SecurityHeaders.php, for Next.js see assets/nextjs/proxy.ts.",
          suffixes=PHP_SUFFIXES + JS_SUFFIXES + (".conf", ".htaccess", ".toml", ".json", ".yml", ".yaml"),
          skip_path=TESTS_PATH, check=csp_check),
+    # Payment webhooks
+    Rule("pay.stripe-skip-verify", "high", "Stripe event built without checking its signature",
+         r"constructEventWithoutVerification\(",
+         "Use stripe.webhooks.constructEvent(rawBody, signatureHeader, endpointSecret) for anything that arrives at "
+         "your endpoint. Without the check anyone can post a fake event. See references/payments-webhooks.md.",
+         suffixes=JS_SUFFIXES, skip_path=PAY_TEST_PATH),
+    Rule("pay.signature-plain-compare", "low", "Signature or webhook token compared with == instead of a constant-time check",
+         r"(?i)(?:signature|callback[_-]?token|webhook[_-]?token)\w*['\"\])]*[ \t]*[!=]==?[ \t]*"
+         r"(?!(?:null|undefined|none|nil|false|true|''|\"\"|\d+)\b)[\w$'\"(]"
+         r"|[!=]==?[ \t]*[\w$.\[\]'\"()>-]*(?:signature|callback[_-]?token|webhook[_-]?token)\w*",
+         "Compare with a constant-time function (hash_equals, crypto.timingSafeEqual, hmac.compare_digest, "
+         "ActiveSupport::SecurityUtils.secure_compare, subtle.ConstantTimeCompare, CryptographicOperations.FixedTimeEquals).",
+         suffixes=PAY_CODE_SUFFIXES, skip_path=PAY_TEST_PATH, check=plain_compare_check),
     # Secret-sounding public env variables are a project-level check: see check_public_env().
 ]
 
@@ -2912,6 +3020,7 @@ def main():
     check_python(root, files, info, rep)
     check_wordpress(root, files, info, rep, tracked)
     check_more(root, files, info, rep)
+    check_payments(files, rep)
     check_alpine_csp(files, info, rep)
     if args.audit:
         run_audits(root, rep)

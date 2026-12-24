@@ -2199,6 +2199,290 @@ service cloud.firestore {
     write(r, "database.rules.json", '{ "rules": { "users": { "$uid": { ".read": "$uid === auth.uid", ".write": "$uid === auth.uid" } } } }\n')
 
 
+def pay_vuln():
+    """Payment webhooks (v3 part 3b): one unverified handler per provider, a Stripe event built without its
+    signature, a handler whose check lives in another file, and two plain signature comparisons."""
+    r = BASE / "pay-vuln"
+    # Stripe: verified in lib/stripe.ts, used by one route, forgotten by the other (Low), plus the dev shortcut (High).
+    write(r, "lib/stripe.ts", """import Stripe from 'stripe';
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+export function verifyStripe(raw: string, header: string) {
+  return stripe.webhooks.constructEvent(raw, header, process.env.STRIPE_WEBHOOK_SECRET!);
+}
+""")
+    write(r, "app/api/stripe/webhook/route.ts", """import { verifyStripe } from '@/lib/stripe';
+export async function POST(req: Request) {
+  const event = verifyStripe(await req.text(), req.headers.get('stripe-signature') ?? '');
+  if (event.type === 'checkout.session.completed') await markPaid(event.data.object);
+  return new Response('ok');
+}
+""")
+    write(r, "app/api/stripe/legacy/route.ts", """export async function POST(req: Request) {
+  const event = await req.json();
+  if (event.type === 'checkout.session.completed') await markPaid(event.data.object);
+  return new Response('ok');
+}
+""")
+    write(r, "src/dev-webhook.js", """const Stripe = require('stripe');
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+async function handle(raw) {
+  return stripe.webhooks.constructEventWithoutVerification(raw);
+}
+module.exports = { handle };
+""")
+    write(r, "lib/stripe-manual.ts", """import crypto from 'node:crypto';
+export function checkSig(signature: string, payload: string, secret: string) {
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  return signature !== expected ? false : true;
+}
+""")
+    # PayPal in Express, no call to verify-webhook-signature.
+    write(r, "src/paypal.js", """const router = require('express').Router();
+router.post('/paypal/webhook', async (req, res) => {
+  if (req.body.event_type === 'PAYMENT.CAPTURE.COMPLETED') {
+    await orders.markPaid(req.body.resource.custom_id);
+  }
+  res.sendStatus(200);
+});
+module.exports = router;
+""")
+    # Adyen in Laravel, no HMAC check.
+    write(r, "app/Http/Controllers/AdyenWebhookController.php", """<?php
+namespace App\\Http\\Controllers;
+use Illuminate\\Http\\Request;
+class AdyenWebhookController extends Controller
+{
+    public function __invoke(Request $request)
+    {
+        foreach ($request->input('notificationItems', []) as $wrap) {
+            $item = $wrap['NotificationRequestItem'];
+            if ($item['eventCode'] === 'AUTHORISATION' && $item['success'] === 'true') {
+                Order::where('reference', $item['merchantReference'])->update(['paid' => true]);
+            }
+        }
+        return response('[accepted]');
+    }
+}
+""")
+    # Razorpay in Flask, no X-Razorpay-Signature check.
+    write(r, "payments/razorpay_hook.py", """from flask import Blueprint, request
+bp = Blueprint("razorpay", __name__)
+@bp.post("/razorpay/webhook")
+def razorpay_webhook():
+    event = request.get_json()
+    if event["event"] == "payment.captured":
+        mark_paid(event["payload"]["payment"]["entity"]["order_id"])
+    return "", 200
+""")
+    # Midtrans in Laravel, no signature_key check and no status call.
+    write(r, "app/Http/Controllers/MidtransController.php", """<?php
+namespace App\\Http\\Controllers;
+use Illuminate\\Http\\Request;
+class MidtransController extends Controller
+{
+    public function notify(Request $request)
+    {
+        if ($request->transaction_status === 'settlement') {
+            Order::where('code', $request->order_id)->update(['status' => 'paid']);
+        }
+        return response()->json(['ok' => true]);
+    }
+}
+""")
+    # Xendit in Gin, no x-callback-token check.
+    write(r, "internal/xendit/callback.go", """package xendit
+
+import "github.com/gin-gonic/gin"
+
+type invoiceCallback struct {
+	ExternalID string `json:"external_id"`
+	Status     string `json:"status"`
+}
+
+func Callback(c *gin.Context) {
+	var cb invoiceCallback
+	if err := c.ShouldBindJSON(&cb); err != nil {
+		c.Status(400)
+		return
+	}
+	if cb.Status == "PAID" {
+		markPaid(cb.ExternalID)
+	}
+	c.Status(200)
+}
+""")
+    # A courier webhook with its own HMAC, compared with ==.
+    write(r, "webhooks/shipping.py", """import hashlib, hmac, os
+from flask import request
+def shipping_update():
+    expected = hmac.new(os.environ["COURIER_SECRET"].encode(), request.data, hashlib.sha256).hexdigest()
+    if request.headers.get("X-Signature") == expected:
+        save_tracking(request.get_json())
+    return "", 204
+""")
+    # Tests may skip the check.
+    write(r, "tests/test_razorpay.py", """def test_hook(client):
+    client.post("/razorpay/webhook", json={"event": "payment.captured", "razorpay": 1})
+    assert request.get_json() is None or True
+""")
+
+
+def pay_clean():
+    """The verified versions of pay-vuln. Must give no finding."""
+    r = BASE / "pay-clean"
+    write(r, "app/api/stripe/webhook/route.ts", """import Stripe from 'stripe';
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
+export async function POST(req: Request) {
+  const raw = await req.text();
+  const signature = req.headers.get('stripe-signature');
+  if (typeof signature !== 'string') return new Response('no signature', { status: 400 });
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(raw, signature, process.env.STRIPE_WEBHOOK_SECRET!);
+  } catch {
+    return new Response('bad signature', { status: 400 });
+  }
+  if (event.type === 'checkout.session.completed' && event.data.object.payment_status !== 'unpaid') {
+    await markPaidOnce(event.id, event.data.object);
+  }
+  return new Response('ok');
+}
+""")
+    write(r, "scripts/register-webhook.js", """const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+stripe.webhookEndpoints.create({ url: process.argv[2], enabled_events: ['checkout.session.completed'] });
+""")
+    write(r, "src/paypal.js", """const router = require('express').Router();
+router.post('/paypal/webhook', async (req, res) => {
+  const check = await paypalFetch('/v1/notifications/verify-webhook-signature', {
+    auth_algo: req.get('paypal-auth-algo'),
+    cert_url: req.get('paypal-cert-url'),
+    transmission_id: req.get('paypal-transmission-id'),
+    transmission_sig: req.get('paypal-transmission-sig'),
+    transmission_time: req.get('paypal-transmission-time'),
+    webhook_id: process.env.PAYPAL_WEBHOOK_ID,
+    webhook_event: req.body,
+  });
+  if (check.verification_status !== 'SUCCESS') return res.sendStatus(400);
+  if (req.body.event_type === 'PAYMENT.CAPTURE.COMPLETED') await orders.markPaidOnce(req.body.id, req.body.resource);
+  res.sendStatus(200);
+});
+module.exports = router;
+""")
+    write(r, "app/Http/Controllers/AdyenWebhookController.php", """<?php
+namespace App\\Http\\Controllers;
+use Adyen\\Service\\Validator\\HmacSignature;
+use Illuminate\\Http\\Request;
+class AdyenWebhookController extends Controller
+{
+    public function __invoke(Request $request, HmacSignature $hmac)
+    {
+        foreach ($request->input('notificationItems', []) as $wrap) {
+            $item = $wrap['NotificationRequestItem'];
+            if (! $hmac->isValidNotificationHMAC(config('services.adyen.hmac_key'), $item)) {
+                abort(401);
+            }
+            if ($item['eventCode'] === 'AUTHORISATION' && $item['success'] === 'true') {
+                Order::markPaidOnce($item['pspReference'], $item['merchantReference']);
+            }
+        }
+        return response('[accepted]');
+    }
+}
+""")
+    write(r, "payments/razorpay_hook.py", """import hashlib, hmac, os
+from flask import Blueprint, abort, request
+bp = Blueprint("razorpay", __name__)
+@bp.post("/razorpay/webhook")
+def razorpay_webhook():
+    body = request.get_data()
+    expected = hmac.new(os.environ["RAZORPAY_WEBHOOK_SECRET"].encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, request.headers.get("X-Razorpay-Signature", "")):
+        abort(400)
+    event = request.get_json()
+    if event["event"] == "payment.captured":
+        mark_paid_once(request.headers.get("x-razorpay-event-id"), event)
+    return "", 200
+""")
+    write(r, "app/Http/Controllers/MidtransController.php", """<?php
+namespace App\\Http\\Controllers;
+use Illuminate\\Http\\Request;
+class MidtransController extends Controller
+{
+    public function notify(Request $request)
+    {
+        $expected = hash('sha512', $request->order_id.$request->status_code.$request->gross_amount.config('services.midtrans.server_key'));
+        if (! hash_equals($expected, (string) $request->signature_key)) {
+            abort(403);
+        }
+        if ($request->transaction_status === 'settlement') {
+            Order::markPaidOnce($request->order_id, $request->gross_amount);
+        }
+        return response()->json(['ok' => true]);
+    }
+}
+""")
+    write(r, "internal/xendit/callback.go", """package xendit
+
+import (
+	"crypto/subtle"
+	"os"
+
+	"github.com/gin-gonic/gin"
+)
+
+type invoiceCallback struct {
+	ExternalID string `json:"external_id"`
+	Status     string `json:"status"`
+}
+
+func Callback(c *gin.Context) {
+	token := c.GetHeader("x-callback-token")
+	if subtle.ConstantTimeCompare([]byte(token), []byte(os.Getenv("XENDIT_CALLBACK_TOKEN"))) != 1 {
+		c.Status(401)
+		return
+	}
+	var cb invoiceCallback
+	if err := c.ShouldBindJSON(&cb); err != nil {
+		c.Status(400)
+		return
+	}
+	if cb.Status == "PAID" {
+		markPaidOnce(cb.ExternalID)
+	}
+	c.Status(200)
+}
+""")
+    # A check in its own file, imported by the route that uses it.
+    write(r, "lib/razorpay-verify.js", """const crypto = require('node:crypto');
+function verifyRazorpay(raw, signature) {
+  const expected = crypto.createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+  if (typeof signature !== 'string' || signature.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+}
+module.exports = { verifyRazorpay };
+""")
+    write(r, "src/razorpay-express.js", """const { verifyRazorpay } = require('../lib/razorpay-verify');
+module.exports = (req, res) => {
+  if (!verifyRazorpay(req.rawBody, req.get('x-razorpay-sig'))) return res.sendStatus(400);
+  if (req.body.event === 'order.paid') markPaidOnce(req.body);
+  res.sendStatus(200);
+};
+""")
+    # A result about the signature, not the signature itself (lesson 67).
+    write(r, "lib/SnapVerify.php", """<?php
+function verifyNotification(string $data, string $signature, string $publicKey): bool
+{
+    $isSignatureVerified = openssl_verify($data, base64_decode($signature), $publicKey, OPENSSL_ALGO_SHA256);
+    return $isSignatureVerified === 1;
+}
+""")
+    write(r, "tests/webhook.test.js", """test('fake paid event', async () => {
+  await post('/stripe', { type: 'checkout.session.completed' }, req.body);
+  stripe.webhooks.constructEventWithoutVerification('{}');
+});
+""")
+
+
 if __name__ == "__main__":
     if BASE.exists():
         remove_tree(BASE)
@@ -2217,4 +2501,6 @@ if __name__ == "__main__":
     wp_clean()
     more_vuln()
     more_clean()
+    pay_vuln()
+    pay_clean()
     print("Fixtures ready in", BASE)
