@@ -212,7 +212,7 @@ Prompt: "Someone downloaded our customer table yesterday (names, emails, phone n
 - [ ] Clocks run from when the breach was found, and the plan works to the shortest one
 - [ ] Asks or notes whether the data was encrypted, how many people per country, and whether a processor (hosting, email) is involved
 - [ ] Records the breach in an incident log even where no notice is needed
-- [ ] Uses or points to the incident plan template, and recommends a lawyer for the final notices
+- [ ] Uses or points to the incident plan and breach notice templates (or drafts the notices with what happened, the data involved, what was done, what people can do, and a contact), and recommends a lawyer for the final notices
 - [ ] Ends with Security notes
 
 ## Trigger tests

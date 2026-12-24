@@ -111,6 +111,7 @@ Templates to copy into a project and adapt. Each file explains its own settings 
 | `assets/privacy/contact-form-notice.md`, `assets/privacy/pp33-checklist.md` | Form privacy notice in English and Indonesian, and a PP 33/2026 and UU PDP checklist |
 | `assets/security.txt` | Vulnerability disclosure file for `/.well-known/security.txt` |
 | `assets/incident-response.md` | Fill-in incident plan, including the UU PDP breach notice |
+| `assets/privacy/breach-notices.md` | Breach notices in English and Indonesian: to the people affected, to the regulator (UU PDP and GDPR), from a processor to its client, a public statement, a follow-up, and the breach record |
 
 ## Quick threat check
 

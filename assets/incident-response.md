@@ -52,6 +52,8 @@ If affected people live in other countries, their laws run their own clocks, oft
 
 ## Notice template (Bahasa Indonesia)
 
+Full templates in English and Indonesian (to the people affected, to the regulator, to your clients if you are a processor, a public statement, and the breach record) are in `assets/privacy/breach-notices.md`. The short version:
+
 ```
 Subjek: Pemberitahuan insiden keamanan data pribadi
 

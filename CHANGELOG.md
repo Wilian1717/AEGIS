@@ -4,7 +4,7 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 ## Unreleased
 
-v3 part 3: privacy laws and payment webhooks.
+v3 part 3: privacy laws, payment webhooks, and breach notice templates.
 
 ### Guides
 - `references/privacy-laws.md` (about 2,600 tokens): who 15 privacy laws cover and their breach-notice deadlines: Indonesia's UU PDP, the EU GDPR, UK GDPR, California's breach law and CCPA, Brazil's LGPD, the PDPAs of Singapore, Thailand, and Malaysia, the Philippines' Data Privacy Act, Vietnam's Law 91/2025, Japan's APPI, China's PIPL, India's DPDP Act, Australia's Privacy Act, and Canada's PIPEDA. Each row gives who is covered, when to tell the regulator and the people affected, and the top fine. Checked on 2026-12-24 against the law text or the regulator's own guidance; items no official page could confirm are marked "(confirm)".
@@ -13,6 +13,10 @@ v3 part 3: privacy laws and payment webhooks.
 - `references/payments-privacy.md` and `assets/incident-response.md` point to it; the incident plan now asks for each country's deadline and the shortest clock.
 
 - `references/payments-webhooks.md` (about 1,900 tokens): how Stripe, PayPal, Adyen, Razorpay, Midtrans, and Xendit sign their notifications and how to verify each (header or field, signed string, SDK helper, replay window, duplicates, which status means paid), plus seven rules for every provider. Checked on 2026-12-24 against each provider's official SDK source and docs. `SKILL.md`, `references/api-abuse.md`, and `references/payments-privacy.md` point to it.
+
+### Templates
+- `assets/privacy/breach-notices.md`: breach notices in English and Indonesian. A shared fact sheet, then notices to the people affected (with California's "Notice of Data Breach" title), to the regulator (the UU PDP Article 46 contents in Indonesian, the GDPR Article 33(3) contents in English), from a processor to its client, a public statement, a follow-up, and the breach record (GDPR Article 33(5), Canada's 2 years). Rules before sending: say only what you know, update in phases, no login links (attackers copy breach notices for phishing), keep a copy with the send time. GDPR text checked on legislation.gov.uk and California's rules in the SB 446 committee analyses, 2026-12-24.
+- `assets/incident-response.md` and `references/privacy-laws.md` point to it, and eval task 14 accepts the templates or notices drafted with the same contents.
 
 ### Scanner
 - `pay.webhook-unverified` (High): a file reads the request and acts on a paid event from one of the six providers, and the project has no signature check for that provider.

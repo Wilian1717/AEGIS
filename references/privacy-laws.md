@@ -41,7 +41,7 @@ The clock usually starts when you become aware of the breach, not when it happen
 - **Record every breach, even small ones you don't report.** The GDPR wants every breach documented, and Canada wants records kept for 2 years. A short incident log (what, when, who, data, decision) is enough.
 - **Build the request handlers.** People can ask to see, correct, or delete their data: California gives 45 calendar days (extendable once), Brazil 15 days for a full answer, India 90 days. An admin export and delete tool turns weeks of manual work into minutes.
 - **Children need a parent's consent.** China requires it under 14, and Brazil and India require it too. Ask for age where it matters and keep a record of the consent.
-- **Start the incident plan from the shortest clock.** Copy `assets/incident-response.md`, list the countries your users are in, and write each deadline from the table at the top of the plan.
+- **Start the incident plan from the shortest clock.** Copy `assets/incident-response.md`, list the countries your users are in, and write each deadline from the table at the top of the plan. Draft the notices from `assets/privacy/breach-notices.md` (English and Indonesian, to people, regulators, and clients).
 
 ## Changes to watch (as of December 2026)
 
