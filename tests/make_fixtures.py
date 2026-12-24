@@ -1778,6 +1778,427 @@ class Test_Orders extends WP_UnitTestCase {
     git_commit(r, "shop site", "2026-12-01T10:00:00")
 
 
+def more_vuln():
+    """One project root holding a Rails app, a Spring app, an ASP.NET Core app, a Go service, and Firebase rules."""
+    r = BASE / "more-vuln"
+    # Rails
+    write(r, "Gemfile", 'source "https://rubygems.org"\ngem "rails", "~> 7.1.5"\n')
+    write(r, "Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (7.1.5)\n      actionpack (= 7.1.5)\n")
+    write(r, "app/controllers/orders_controller.rb", """class OrdersController < ApplicationController
+  skip_before_action :verify_authenticity_token
+
+  def index
+    @orders = Order.where("status = '#{params[:status]}'").order("#{params[:sort]} DESC")
+  end
+
+  def create
+    @order = Order.create(params.require(:order).permit!)
+    redirect_to params[:return_to], allow_other_host: true
+  end
+
+  def export
+    system("zip /tmp/orders.zip #{params[:name]}")
+    send_file params[:path]
+  end
+
+  def restore
+    state = Marshal.load(Base64.decode64(cookies[:cart]))
+    klass = params[:type].constantize
+    klass.new(state)
+  end
+end
+""")
+    write(r, "app/views/orders/show.html.erb", """<h1><%= @order.title %></h1>
+<div class="note"><%= raw @order.note %></div>
+<p><%== @order.summary %></p>
+<p><%= @order.footer.html_safe %></p>
+""")
+    write(r, "config/environments/production.rb", "Rails.application.configure do\n  config.force_ssl = false\nend\n")
+    # Lesson 61: reviewed or joined output is a Low lead.
+    write(r, "app/helpers/orders_helper.rb", """module OrdersHelper
+  def qr(text)
+    RQRCode::QRCode.new(text).as_svg.html_safe # rubocop:disable Rails/OutputSafety
+  end
+
+  def owner_links(order)
+    order.owners.map { |o| link_to(o.name, o) }.join(", ").html_safe
+  end
+end
+""")
+    # Spring
+    write(r, "pom.xml", """<project><parent><groupId>org.springframework.boot</groupId>
+<artifactId>spring-boot-starter-parent</artifactId><version>4.2.1</version></parent></project>
+""")
+    write(r, "src/main/java/shop/OrderRepository.java", """package shop;
+
+public class OrderRepository {
+    public List<Order> byStatus(String status) {
+        return jdbcTemplate.query("SELECT * FROM orders WHERE status = '" + status + "'", mapper);
+    }
+
+    public List<Order> search(String q) {
+        return em.createNativeQuery("SELECT * FROM orders WHERE note LIKE '%" + q + "%'").getResultList();
+    }
+}
+""")
+    write(r, "src/main/java/shop/SecurityConfig.java", """package shop;
+
+public class SecurityConfig {
+    SecurityFilterChain chain(HttpSecurity http) throws Exception {
+        http.csrf(AbstractHttpConfigurer::disable)
+            .authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN").anyRequest().permitAll());
+        return http.build();
+    }
+
+    PasswordEncoder encoder() { return NoOpPasswordEncoder.getInstance(); }
+
+    CorsConfigurationSource cors() {
+        CorsConfiguration c = new CorsConfiguration();
+        c.setAllowedOriginPatterns(List.of("*"));
+        c.setAllowCredentials(true);
+        return source(c);
+    }
+
+    HttpClient client() {
+        return HttpClients.custom().setSSLHostnameVerifier(NoopHostnameVerifier.INSTANCE).build();
+    }
+
+    Object read(byte[] data) throws Exception {
+        return new ObjectInputStream(new ByteArrayInputStream(data)).readObject();
+    }
+}
+""")
+    write(r, "src/main/resources/application.properties", """management.endpoints.web.exposure.include=*
+spring.web.error.include-stacktrace=always
+spring.h2.console.enabled=true
+""")
+    # ASP.NET Core
+    write(r, "Shop.Api.csproj", """<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+</Project>
+""")
+    write(r, "Program.cs", """var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.SetIsOriginAllowed(_ => true).AllowCredentials()));
+var app = builder.Build();
+app.UseDeveloperExceptionPage();
+app.MapPost("/orders/import", (Order o) => Results.Ok()).DisableAntiforgery();
+app.Run();
+""")
+    write(r, "Data/OrderQueries.cs", """public class OrderQueries
+{
+    public List<Order> ByStatus(ShopDb db, string status) =>
+        db.Orders.FromSqlRaw($"SELECT * FROM Orders WHERE Status = '{status}'").ToList();
+
+    public int Purge(ShopDb db, string before) =>
+        db.Database.ExecuteSqlRaw("DELETE FROM Orders WHERE CreatedAt < '" + before + "'");
+
+    public IEnumerable<Order> Search(IDbConnection conn, string q) =>
+        conn.Query<Order>($"SELECT * FROM Orders WHERE Note LIKE '%{q}%'");
+
+    public HttpClient Client() => new HttpClient(new HttpClientHandler
+    {
+        ServerCertificateCustomValidationCallback = (msg, cert, chain, errors) => true
+    });
+
+    public object Load(string json) => JsonConvert.DeserializeObject(json,
+        new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All });
+}
+""")
+    write(r, "Pages/Orders/Detail.cshtml", """@page
+<h1>@Model.Order.Title</h1>
+<div>@Html.Raw(Model.Order.Note)</div>
+""")
+    write(r, "appsettings.json", """{
+  "ConnectionStrings": { "Shop": "Server=db;Database=shop;User Id=shop;Password=Sh0pDbPass2026;" },
+  "Payments": { "ClientSecret": "cs_live_8f2b9c1d7e6a" }
+}
+""")
+    # Go
+    write(r, "go.mod", "module example.com/shop\n\ngo 1.26\n\nrequire github.com/gin-gonic/gin v1.12.0\n")
+    write(r, "cmd/api/main.go", """package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"math/rand"
+	"net/http"
+	"os/exec"
+	"path/filepath"
+	"text/template"
+)
+
+func orders(w http.ResponseWriter, r *http.Request) {
+	rows, _ := db.Query(fmt.Sprintf("SELECT * FROM orders WHERE status = '%s'", r.FormValue("status")))
+	defer rows.Close()
+	t := template.Must(template.New("x").Parse("<h1>{{.}}</h1>"))
+	t.Execute(w, r.FormValue("q"))
+}
+
+func export(w http.ResponseWriter, r *http.Request) {
+	exec.Command("sh", "-c", "zip /tmp/out.zip "+r.FormValue("name")).Run()
+	http.ServeFile(w, r, filepath.Join("/srv/files", r.FormValue("file")))
+}
+
+func resetToken() string {
+	token := fmt.Sprint(rand.Intn(1000000))
+	return token
+}
+
+var client = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+
+func main() {
+	http.HandleFunc("/orders", orders)
+	http.ListenAndServe(":8080", nil)
+}
+""")
+    write(r, "internal/web/page.go", """package web
+
+import "html/template"
+
+func note(s string) template.HTML { return template.HTML(s) }
+""")
+    # Firebase
+    write(r, "firebase.json", '{ "firestore": { "rules": "firestore.rules" }, "storage": { "rules": "storage.rules" } }\n')
+    write(r, "firestore.rules", """rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /products/{id} {
+      allow read: if true;
+    }
+    match /orders/{id} {
+      allow read, write: if true;
+    }
+    match /{document=**} {
+      allow read, write: if request.time < timestamp.date(2027, 1, 20);
+    }
+  }
+}
+""")
+    write(r, "storage.rules", """rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
+""")
+    write(r, "database.rules.json", '{ "rules": { ".read": true, ".write": true } }\n')
+
+
+def more_clean():
+    r = BASE / "more-clean"
+    # Rails
+    write(r, "Gemfile", 'source "https://rubygems.org"\ngem "rails", "~> 8.1.4"\n')
+    write(r, "Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (8.1.4.1)\n      actionpack (= 8.1.4.1)\n")
+    write(r, "app/controllers/orders_controller.rb", """class OrdersController < ApplicationController
+  SORTS = { "newest" => "created_at DESC", "total" => "total DESC" }.freeze
+
+  def index
+    @orders = Current.user.orders.where(status: params[:status]).order(SORTS.fetch(params[:sort], "created_at DESC"))
+    @matches = Order.where("note LIKE ?", "%#{Order.sanitize_sql_like(params[:q].to_s)}%")
+  end
+
+  def create
+    @order = Current.user.orders.create(params.expect(order: [:quantity, :note]))
+    redirect_to @order
+  end
+
+  def export
+    system("zip", "/tmp/orders.zip", params[:name].to_s)
+    send_file Current.user.exports.find(params[:id]).path
+  end
+end
+""")
+    write(r, "app/controllers/webhooks_controller.rb", """class WebhooksController < ActionController::API
+  def create
+    head :ok
+  end
+end
+""")
+    write(r, "app/views/orders/show.html.erb", """<h1><%= @order.title %></h1>
+<p>Our raw materials come from local farms.</p>
+<div class="note"><%= sanitize @order.note %></div>
+<p><%= "<br>".html_safe %></p>
+<%= raw("<hr>") %>
+""")
+    write(r, "config/environments/production.rb", "Rails.application.configure do\n  config.force_ssl = true\nend\n")
+    # Lessons 60 and 61: Markdown backticks in a string, "raw" as a name, a predicate, and a plain text email.
+    write(r, "app/models/download.rb", """class Download < ApplicationRecord
+  def denied_message(gem)
+    "Use the `owner` input and check the pending publisher for #{gem.name}."
+  end
+
+  def domain(raw)
+    raw.include?("@") ? raw.split("@").last : raw
+  end
+
+  def safe?(result)
+    result.html_safe? ? result : result.to_s
+  end
+end
+""")
+    write(r, "db/migrate/20260101000000_create_downloads.rb", """class CreateDownloads < ActiveRecord::Migration[8.1]
+  def change
+    create_table :downloads do |t|
+      t.string :raw
+    end
+  end
+end
+""")
+    write(r, "app/views/order_mailer/confirm.text.erb", "Confirm: <%= confirm_url(token: @order.token.html_safe) %>\n")
+    write(r, "test/models/order_test.rb", """class OrderTest < ActiveSupport::TestCase
+  test "legacy" do
+    Order.where("id = #{orders(:one).id}")
+    Marshal.load(Marshal.dump(1))
+  end
+end
+""")
+    # Spring
+    write(r, "build.gradle.kts", 'plugins { id("org.springframework.boot") version "4.2.1" }\n')
+    write(r, "src/main/java/shop/OrderRepository.java", """package shop;
+
+public class OrderRepository {
+    public List<Order> byStatus(String status) {
+        return jdbcTemplate.query("SELECT * FROM orders WHERE status = ?", mapper, status);
+    }
+
+    public List<Order> recent(int limit) {
+        return jdbcTemplate.query("SELECT * FROM orders ORDER BY created_at DESC LIMIT " + "20", mapper);
+    }
+}
+""")
+    write(r, "src/main/java/shop/SecurityConfig.java", """package shop;
+
+public class SecurityConfig {
+    SecurityFilterChain chain(HttpSecurity http) throws Exception {
+        http.authorizeHttpRequests(a -> a.requestMatchers("/", "/products/**").permitAll().anyRequest().authenticated());
+        return http.build();
+    }
+
+    PasswordEncoder encoder() { return PasswordEncoderFactories.createDelegatingPasswordEncoder(); }
+
+    CorsConfigurationSource cors() {
+        CorsConfiguration c = new CorsConfiguration();
+        c.setAllowedOrigins(List.of("https://shop.example"));
+        c.setAllowCredentials(true);
+        return source(c);
+    }
+}
+""")
+    write(r, "src/main/resources/application.properties", "management.endpoints.web.exposure.include=health,info\n")
+    write(r, "src/main/resources/application-dev.properties", "spring.h2.console.enabled=true\nspring.web.error.include-stacktrace=always\n")
+    write(r, "src/test/java/shop/SecurityConfigTest.java", """package shop;
+
+class SecurityConfigTest {
+    PasswordEncoder encoder() { return NoOpPasswordEncoder.getInstance(); }
+}
+""")
+    # ASP.NET Core
+    write(r, "Shop.Api.csproj", """<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+</Project>
+""")
+    write(r, "Program.cs", """var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("https://shop.example").AllowCredentials()));
+var app = builder.Build();
+if (app.Environment.IsDevelopment())
+{
+    app.UseDeveloperExceptionPage();
+}
+else
+{
+    app.UseExceptionHandler("/error");
+}
+app.Run();
+""")
+    write(r, "Data/OrderQueries.cs", """public class OrderQueries
+{
+    public List<Order> ByStatus(ShopDb db, string status) =>
+        db.Orders.FromSql($"SELECT * FROM Orders WHERE Status = {status}").ToList();
+
+    public IEnumerable<Order> Search(IDbConnection conn, string q) =>
+        conn.Query<Order>("SELECT * FROM Orders WHERE Note LIKE @q", new { q = "%" + q + "%" });
+
+    public string Greeting(string name) => $"Hello {name}";
+}
+""")
+    write(r, "Pages/Orders/Detail.cshtml", """@page
+<h1>@Model.Order.Title</h1>
+<p>@Html.Raw("<br />")</p>
+""")
+    write(r, "appsettings.json", """{
+  "ConnectionStrings": { "Shop": "Server=db;Database=shop;User Id=shop;Password=;" },
+  "Payments": { "ClientSecret": "" }
+}
+""")
+    write(r, "appsettings.Development.json", '{ "ConnectionStrings": { "Shop": "Server=localhost;Password=devpass;" } }\n')
+    # Go
+    write(r, "go.mod", "module example.com/shop\n\ngo 1.27\n\nrequire github.com/gin-gonic/gin v1.12.0\n")
+    write(r, "cmd/api/main.go", """package main
+
+import (
+	"crypto/rand"
+	"html/template"
+	"net/http"
+	"os"
+	"os/exec"
+	"time"
+
+	"github.com/gin-gonic/gin"
+)
+
+func orders(c *gin.Context) {
+	rows, _ := db.QueryContext(c, "SELECT * FROM orders WHERE status = $1", c.Query("status"))
+	defer rows.Close()
+	page := template.Must(template.New("x").Parse("<h1>{{.}}</h1>"))
+	page.Execute(c.Writer, c.Query("q"))
+}
+
+func export(c *gin.Context) {
+	exec.CommandContext(c, "zip", "/tmp/out.zip", c.Query("name")).Run()
+	root, _ := os.OpenRoot("/srv/files")
+	f, _ := root.Open(c.Query("file"))
+	defer f.Close()
+}
+
+func resetToken() string { return rand.Text() }
+
+func main() {
+	r := gin.Default()
+	r.SetTrustedProxies([]string{"10.0.0.1"})
+	r.GET("/orders", orders)
+	srv := &http.Server{Addr: ":8080", Handler: r, ReadHeaderTimeout: 5 * time.Second}
+	srv.ListenAndServe()
+}
+""")
+    write(r, "cmd/api/main_test.go", """package main
+
+import "crypto/tls"
+
+var testTLS = &tls.Config{InsecureSkipVerify: true}
+""")
+    # Firebase
+    write(r, "firebase.json", '{ "firestore": { "rules": "firestore.rules" } }\n')
+    write(r, "firestore.rules", """rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /orders/{orderId} {
+      allow read, update: if request.auth != null && request.auth.uid == resource.data.ownerId;
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.ownerId;
+    }
+    match /profiles/{userId} {
+      allow read, write: if request.auth != null;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+""")
+    write(r, "database.rules.json", '{ "rules": { "users": { "$uid": { ".read": "$uid === auth.uid", ".write": "$uid === auth.uid" } } } }\n')
+
+
 if __name__ == "__main__":
     if BASE.exists():
         remove_tree(BASE)
@@ -1794,4 +2215,6 @@ if __name__ == "__main__":
     py_flask()
     wp_vuln()
     wp_clean()
+    more_vuln()
+    more_clean()
     print("Fixtures ready in", BASE)

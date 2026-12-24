@@ -4,6 +4,19 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 ## Unreleased
 
+v3 part 2d: short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase.
+
+### Guides
+- `references/stack-rails.md`, `stack-spring.md`, `stack-dotnet.md`, `stack-go.md`, and `stack-firebase.md`, about 1,000 tokens each: versions and support windows, where auth checks go, CSRF and CORS defaults, safe queries and output, secrets, and dangerous calls. Facts checked on 2026-12-24 against each project's official docs and source.
+- SKILL.md's reference map lists them in one row.
+
+### Scan
+- Detects Rails (`Gemfile`), Spring Boot (`pom.xml`, `build.gradle`), ASP.NET Core (`.csproj`), Go (`go.mod`, with Gin, Echo, chi, Fiber), and Firebase (`firebase.json`, `*.rules`). Scans `.erb`, `.java`, `.kt`, `.properties`, `.cs`, `.cshtml`, `.razor`, and `.rules` files, and skips `target/`, `obj/`, and `.gradle/`.
+- 38 new rules: `rails.*` (10), `spring.*` and `java.*` (9), `dotnet.*` (7), `go.*` (8), `firebase.*` (4). `cors.any-credentials` now also reads .NET (`SetIsOriginAllowed(_ => true)`) and Spring (`allowedOriginPatterns("*")`).
+- Project checks: `deps.rails-outdated` and `deps.dotnet-outdated` (Medium, from the Rails maintenance policy and the .NET support policy), `go.gin-trusts-all-proxies` (Low).
+- New test projects `more-vuln` (24 High, 20 Medium, 9 Low) and `more-clean` (0 findings). The other baselines didn't change.
+- False alarm check on rubygems.org, spring-petclinic, dotnet/eShop, Gin's examples, the Gin realworld app, and two Firebase samples (lessons 60 and 61).
+
 v3 part 2c: WordPress (sites, plugins, and themes).
 
 ### Guides

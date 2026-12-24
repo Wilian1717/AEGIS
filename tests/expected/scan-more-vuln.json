@@ -1,0 +1,324 @@
+{
+  "target": "scan more-vuln",
+  "summary": "24 high, 20 medium, 9 low",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "cors.any-credentials",
+      "file": "Program.cs",
+      "line": 2
+    },
+    {
+      "severity": "high",
+      "rule": "cors.any-credentials",
+      "file": "src/main/java/shop/SecurityConfig.java",
+      "line": 14
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.secret-in-appsettings",
+      "file": "appsettings.json",
+      "line": 2
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.secret-in-appsettings",
+      "file": "appsettings.json",
+      "line": 3
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.sql-raw",
+      "file": "Data/OrderQueries.cs",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.sql-raw",
+      "file": "Data/OrderQueries.cs",
+      "line": 7
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.sql-raw",
+      "file": "Data/OrderQueries.cs",
+      "line": 10
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.tls-off",
+      "file": "Data/OrderQueries.cs",
+      "line": 14
+    },
+    {
+      "severity": "high",
+      "rule": "dotnet.unsafe-deserialize",
+      "file": "Data/OrderQueries.cs",
+      "line": 18
+    },
+    {
+      "severity": "high",
+      "rule": "firebase.rtdb-open",
+      "file": "database.rules.json",
+      "line": 1
+    },
+    {
+      "severity": "high",
+      "rule": "firebase.rules-open",
+      "file": "firestore.rules",
+      "line": 8
+    },
+    {
+      "severity": "high",
+      "rule": "firebase.rules-test-mode",
+      "file": "firestore.rules",
+      "line": 11
+    },
+    {
+      "severity": "high",
+      "rule": "go.exec-shell",
+      "file": "cmd/api/main.go",
+      "line": 21
+    },
+    {
+      "severity": "high",
+      "rule": "go.sql-interp",
+      "file": "cmd/api/main.go",
+      "line": 14
+    },
+    {
+      "severity": "high",
+      "rule": "go.tls-off",
+      "file": "cmd/api/main.go",
+      "line": 30
+    },
+    {
+      "severity": "high",
+      "rule": "java.tls-off",
+      "file": "src/main/java/shop/SecurityConfig.java",
+      "line": 20
+    },
+    {
+      "severity": "high",
+      "rule": "rails.constantize-params",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 20
+    },
+    {
+      "severity": "high",
+      "rule": "rails.shell-interp",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 14
+    },
+    {
+      "severity": "high",
+      "rule": "rails.sql-interp",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 5
+    },
+    {
+      "severity": "high",
+      "rule": "rails.sql-interp",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 5
+    },
+    {
+      "severity": "high",
+      "rule": "rails.unsafe-deserialize",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 19
+    },
+    {
+      "severity": "high",
+      "rule": "spring.noop-password",
+      "file": "src/main/java/shop/SecurityConfig.java",
+      "line": 10
+    },
+    {
+      "severity": "high",
+      "rule": "spring.sql-concat",
+      "file": "src/main/java/shop/OrderRepository.java",
+      "line": 5
+    },
+    {
+      "severity": "high",
+      "rule": "spring.sql-concat",
+      "file": "src/main/java/shop/OrderRepository.java",
+      "line": 9
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.dotnet-outdated",
+      "file": "Shop.Api.csproj",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.rails-outdated",
+      "file": "Gemfile.lock",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "dotnet.dev-exception",
+      "file": "Program.cs",
+      "line": 4
+    },
+    {
+      "severity": "medium",
+      "rule": "dotnet.html-raw",
+      "file": "Pages/Orders/Detail.cshtml",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "firebase.rules-any-user",
+      "file": "storage.rules",
+      "line": 5
+    },
+    {
+      "severity": "medium",
+      "rule": "go.path-user-input",
+      "file": "cmd/api/main.go",
+      "line": 22
+    },
+    {
+      "severity": "medium",
+      "rule": "go.template-unescaped",
+      "file": "internal/web/page.go",
+      "line": 5
+    },
+    {
+      "severity": "medium",
+      "rule": "go.text-template",
+      "file": "cmd/api/main.go",
+      "line": 10
+    },
+    {
+      "severity": "medium",
+      "rule": "go.weak-random",
+      "file": "cmd/api/main.go",
+      "line": 26
+    },
+    {
+      "severity": "medium",
+      "rule": "java.unsafe-deserialize",
+      "file": "src/main/java/shop/SecurityConfig.java",
+      "line": 24
+    },
+    {
+      "severity": "medium",
+      "rule": "rails.force-ssl-off",
+      "file": "config/environments/production.rb",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "rails.html-safe",
+      "file": "app/views/orders/show.html.erb",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "rails.html-safe",
+      "file": "app/views/orders/show.html.erb",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "rails.html-safe",
+      "file": "app/views/orders/show.html.erb",
+      "line": 4
+    },
+    {
+      "severity": "medium",
+      "rule": "rails.open-redirect",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 10
+    },
+    {
+      "severity": "medium",
+      "rule": "rails.send-file-user-path",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 15
+    },
+    {
+      "severity": "medium",
+      "rule": "spring.actuator-all",
+      "file": "src/main/resources/application.properties",
+      "line": 1
+    },
+    {
+      "severity": "medium",
+      "rule": "spring.error-stacktrace",
+      "file": "src/main/resources/application.properties",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "spring.h2-console",
+      "file": "src/main/resources/application.properties",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "spring.permit-all",
+      "file": "src/main/java/shop/SecurityConfig.java",
+      "line": 6
+    },
+    {
+      "severity": "low",
+      "rule": "dotnet.antiforgery-off",
+      "file": "Program.cs",
+      "line": 5
+    },
+    {
+      "severity": "low",
+      "rule": "firebase.rtdb-open",
+      "file": "database.rules.json",
+      "line": 1
+    },
+    {
+      "severity": "low",
+      "rule": "firebase.rules-open",
+      "file": "firestore.rules",
+      "line": 5
+    },
+    {
+      "severity": "low",
+      "rule": "go.gin-trusts-all-proxies",
+      "file": "go.mod",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "go.no-timeouts",
+      "file": "cmd/api/main.go",
+      "line": 34
+    },
+    {
+      "severity": "low",
+      "rule": "rails.csrf-off",
+      "file": "app/controllers/orders_controller.rb",
+      "line": 2
+    },
+    {
+      "severity": "low",
+      "rule": "rails.html-safe",
+      "file": "app/helpers/orders_helper.rb",
+      "line": 3
+    },
+    {
+      "severity": "low",
+      "rule": "rails.html-safe",
+      "file": "app/helpers/orders_helper.rb",
+      "line": 7
+    },
+    {
+      "severity": "low",
+      "rule": "spring.csrf-disabled",
+      "file": "src/main/java/shop/SecurityConfig.java",
+      "line": 5
+    }
+  ]
+}

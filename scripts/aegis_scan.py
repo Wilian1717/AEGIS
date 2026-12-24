@@ -43,7 +43,7 @@ SKIP_DIR_NAMES = {
     ".git", "node_modules", "vendor", ".next", ".nuxt", ".svelte-kit", ".output",
     "dist", "build", "out", "coverage", ".turbo", ".vercel", ".netlify", ".idea",
     ".vscode", "__pycache__", ".venv", "venv", ".cache", ".parcel-cache",
-    ".pnpm-store", ".yarn", "bower_components", "aegis-workspace",
+    ".pnpm-store", ".yarn", "bower_components", "aegis-workspace", "target", "obj", ".gradle",
 }
 LARAVEL_SKIP_PREFIXES = (
     "storage/", "bootstrap/cache/", "public/build/", "public/vendor/",
@@ -52,6 +52,7 @@ SCAN_SUFFIXES = (
     ".php", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte",
     ".astro", ".html", ".htm", ".twig", ".sql", ".yml", ".yaml", ".json", ".conf",
     ".ini", ".toml", ".py", ".rb", ".go", ".sh", ".xml", ".jinja", ".jinja2", ".j2",
+    ".erb", ".java", ".kt", ".properties", ".cs", ".cshtml", ".razor", ".rules",
 )
 SCAN_NAMES = {"dockerfile", ".htaccess", "caddyfile", "procfile"}
 LOCK_NAMES = {"package-lock.json", "composer.lock", "yarn.lock", "pnpm-lock.yaml", "bun.lock"}
@@ -656,6 +657,115 @@ def raw_upload_check(m, text, info):
     return None
 
 
+
+# Rails, Spring, ASP.NET Core, Go, and Firebase (short notes, facts checked 2026-12-24)
+RB_SUFFIXES = (".rb", ".erb")
+JVM_SUFFIXES = (".java", ".kt")
+SPRING_CONF = (".properties", ".yml", ".yaml")
+CS_SUFFIXES = (".cs", ".cshtml", ".razor")
+GO_SUFFIXES = (".go",)
+OTHER_TEST_PATH = r"(^|/)(?:tests?|spec|src/test)/|_test\.go$|_spec\.rb$|(^|/)[^/]*\.Tests?/|Tests?\.cs$"
+SPRING_DEV_PATH = r"(^|/)application-(?:dev|local|test)[\w-]*\.(?:properties|ya?ml)$|(^|/)src/test/"
+WEB_GO_RX = re.compile(r"http\.ResponseWriter|\*gin\.Context|echo\.Context|\*fiber\.Ctx")
+
+
+def literal_only_check(m, text, info):
+    """Skip when the value is a fixed string with no interpolation, or (in a template) when the match is plain text."""
+    ls = text.rfind("\n", 0, m.start()) + 1
+    le = text.find("\n", m.end())
+    line = text[ls:le if le != -1 else len(text)]
+    if "<%" in text and "<%" not in line and "%>" not in line and m.group(0).startswith("raw"):
+        return "skip"
+    if re.match(r"""\s*\(?\s*(?:"[^"#{\n]*"|'[^'\n]*')\s*(?:\)|%>|$)""", text[m.end():m.end() + 300]):
+        return "skip"
+    head = text[max(0, m.start() - 200):m.start()]
+    if ".html_safe" in m.group(0) and re.search(r"""(?:"[^"#\n]*"|'[^'\n]*')\s*$""", head):
+        return "skip"
+    return None
+
+
+def rails_safe_check(m, text, info):
+    """Fixed strings are skipped. Joined helper output and lines marked reviewed for RuboCop are Low leads."""
+    if literal_only_check(m, text, info) == "skip":
+        return "skip"
+    ls = text.rfind("\n", 0, m.start()) + 1
+    le = text.find("\n", m.end())
+    line = text[ls:le if le != -1 else len(text)]
+    if "Rails/OutputSafety" in line:
+        return ("low", "Output marked safe, reviewed for RuboCop (Rails/OutputSafety)",
+                "Someone marked this as safe. Confirm no user-written text reaches it unescaped.")
+    if re.search(r"\bjoin(?:\([^)]*\))?\s*\.html_safe|\}\s*\.html_safe", line):
+        return ("low", "Joined output marked safe",
+                "Fine when every piece comes from tag helpers (link_to, content_tag) that escape their text. Use safe_join, "
+                "which escapes plain strings, instead of join.html_safe.")
+    return None
+
+
+def rails_shell_check(m, text, info):
+    """A backtick inside a double-quoted string is Markdown, not a command."""
+    if m.group(0).startswith("`"):
+        before = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+        if len(re.findall(r'(?<!\\)"', before)) % 2:
+            return "skip"
+    return None
+
+
+def rails_send_file_check(m, text, info):
+    """params used only to look up a record (find, find_by) is the safe way."""
+    uses = len(re.findall(r"params\[", m.group(0)))
+    lookups = len(re.findall(r"\.find(?:_by)?\s*\(\s*(?:id:\s*)?params\[", m.group(0)))
+    return "skip" if uses == lookups else None
+
+
+def dev_exception_check(m, text, info):
+    return "skip" if "IsDevelopment()" in text[max(0, m.start() - 400):m.start()] else None
+
+
+def go_template_check(m, text, info):
+    return None if WEB_GO_RX.search(text) else "skip"
+
+
+def go_shell_check(m, text, info):
+    args = call_args(text, text.index("(", m.start()))
+    if re.search(r"fmt\.Sprintf\s*\(|\"\s*\+|\+\s*\"", args):
+        return None
+    return ("medium", "Command run through a shell",
+            "Run the program directly: exec.Command(\"convert\", path, \"out.png\"). A shell string makes quoting every "
+            "value your job.")
+
+
+def go_rand_check(m, text, info):
+    return None if re.search(r'"math/rand(?:/v2)?"', text) and '"crypto/rand"' not in text else "skip"
+
+
+def go_server_check(m, text, info):
+    if m.group(0).startswith("http.Server"):
+        body = text[m.end():m.end() + 800].split("\n}", 1)[0]
+        return "skip" if re.search(r"ReadHeaderTimeout|ReadTimeout", body) else None
+    return None
+
+
+def firebase_rules_check(m, text, info):
+    methods = m.group(1)
+    if re.search(r"\b(?:write|create|update|delete)\b", methods):
+        return None
+    return ("low", "Firebase rules let anyone read",
+            "Fine only for data meant to be public (a product catalog). Everything else needs request.auth checks, "
+            "such as request.auth.uid == userId.")
+
+
+def firebase_any_user_check(m, text, info):
+    block = text[max(0, m.start() - 400):m.start()]
+    return None if re.search(r"=\*\*\}", block[block.rfind("match "):] if "match " in block else "") else "skip"
+
+
+def rtdb_check(m, text, info):
+    if m.group(1) == "write":
+        return None
+    return ("low", "Realtime Database rules let anyone read", "Fine only for public data. Use \"auth != null\" with a "
+            "check on $uid for anything private.")
+
+
 SQL_RAW = (r"(?:DB::(?:raw|statement|select|selectOne|insert|update|delete|unprepared)"
            r"|(?:->|::)(?:whereRaw|orWhereRaw|havingRaw|orHavingRaw|orderByRaw|selectRaw|groupByRaw|fromRaw))")
 
@@ -768,6 +878,191 @@ RULES = [
          "Use wp_handle_upload() with a 'mimes' list of the types you accept (it checks the real file type with "
          "wp_check_filetype_and_ext()), and never allow .php or .phtml.",
          suffixes=PHP_SUFFIXES, check=raw_upload_check, skip_path=TESTS_PATH),
+    # Rails
+    Rule("rails.sql-interp", "high", "SQL built with #{} interpolation (Rails)",
+         r"""(?:\.(?:where|find_by_sql|order|reorder|select|joins|group|having|pluck|exists\?|update_all|delete_all|count_by_sql|from|lock|not)"""
+         r"""|connection\.(?:execute|exec_query|select_all|select_one|select_value|select_values|exec_update|exec_delete))"""
+         r"""\s*\(?\s*"[^"\n]*#\{""",
+         "Use placeholders: where(\"name = ?\", name) or a hash, where(name: name). For ORDER BY, map the choice to a fixed "
+         "column. Wrap LIKE input in sanitize_sql_like.", suffixes=(".rb",), skip_path=OTHER_TEST_PATH),
+    Rule("rails.permit-all", "high", "params.permit! allows every attribute",
+         r"\bparams\.permit!",
+         "Rails' guide: it allows \"all current and future model attributes\" to be mass-assigned. Use "
+         "params.expect(order: [:quantity, :note]) or require(...).permit(...) with the fields users may set.",
+         suffixes=(".rb",)),
+    Rule("rails.html-safe", "medium", "Output marked safe skips Rails' HTML escaping",
+         r"\.html_safe\b(?!\?)|<%=[ \t]*raw\b(?![ \t]*\(?[ \t]*t\()|<%==|(?<![\w.:@])raw[ \t]*\((?![ \t]*(?:[\"']|t\())"
+         r"|(?<![\w.:@])raw[ \t]+(?:@|params\b)",
+         "Leave escaping on (<%= %>). If HTML is needed, clean it with sanitize(html) or build it with content_tag and "
+         "tag helpers.", suffixes=RB_SUFFIXES, check=rails_safe_check, skip_path=OTHER_TEST_PATH + r"|\.text\.erb$"),
+    Rule("rails.csrf-off", "low", "CSRF protection skipped",
+         r"\bskip_forgery_protection\b|skip_before_action\s+:verify_authenticity_token",
+         "Only for controllers that never use cookie sessions (token APIs) or that verify a signature (webhooks).",
+         suffixes=(".rb",)),
+    Rule("rails.open-redirect", "medium", "Redirect to a URL from the request, with allow_other_host",
+         r"redirect_to\b[^\n]*(?:params|request\.referr?er)[^\n]*allow_other_host:\s*true"
+         r"|redirect_to\b[^\n]*allow_other_host:\s*true[^\n]*params",
+         "allow_other_host: true turns off Rails' open redirect check (on since 7.0 defaults). Redirect to a path, or "
+         "check the host against an allowlist first.", suffixes=(".rb",)),
+    Rule("rails.shell-interp", "high", "Shell command built with #{} interpolation",
+         r"""(?:(?<![\w.])(?:system|exec|spawn)|IO\.popen|Open3\.\w+|Kernel\.(?:system|exec|spawn))\s*\(?\s*"[^"\n]*#\{"""
+         r"""|`[^`\n]*#\{|%x[({\[][^\n]*#\{""",
+         "Pass arguments separately: system(\"convert\", path, \"out.png\"). Never put input into a shell string.",
+         suffixes=(".rb",), skip_path=OTHER_TEST_PATH, check=rails_shell_check),
+    Rule("rails.unsafe-deserialize", "high", "Marshal or unsafe YAML load",
+         r"\bMarshal\.load\s*\(|\b(?:YAML|Psych)\.unsafe_load\b",
+         "Ruby's docs: \"never unmarshal user supplied input or other untrusted data\"; it can lead to remote code "
+         "execution. Use JSON, or YAML.safe_load.", suffixes=(".rb",), skip_path=OTHER_TEST_PATH),
+    Rule("rails.constantize-params", "high", "Class name taken from the request",
+         r"params\[[^\]]+\]\.(?:safe_)?constantize|params\.(?:fetch|dig)\([^)]*\)\.(?:safe_)?constantize",
+         "Map the allowed values to classes in a hash; never turn request input into a class.", suffixes=(".rb",)),
+    Rule("rails.send-file-user-path", "medium", "File path taken from the request (send_file)",
+         r"send_(?:file|data)\b[^\n]*params\[",
+         "Look the file up by an ID you check (Active Storage, or a record the user owns); never build the path from "
+         "input.", suffixes=(".rb",), check=rails_send_file_check),
+    Rule("rails.force-ssl-off", "medium", "force_ssl turned off in production",
+         r"config\.force_ssl\s*=\s*false",
+         "Set config.force_ssl = true (and config.assume_ssl = true behind a proxy that ends TLS).",
+         suffixes=(".rb",), path=r"(^|/)config/environments/production\.rb$"),
+    # Spring (Java, Kotlin)
+    Rule("spring.sql-concat", "high", "SQL built from a string with a variable (Java/Kotlin)",
+         r"""(?:createNativeQuery|createQuery|\.query(?:ForObject|ForList|ForMap|ForRowSet|ForStream)?|\.update|\.execute"""
+         r"""|executeQuery|executeUpdate|prepareStatement|batchUpdate)\s*\(\s*"(?i:[^"\n]*\b(?:select|insert|update|delete"""
+         r"""|where|from|order\s+by)\b)[^"\n]*(?:"\s*\+\s*[A-Za-z_(]|\$\{?[A-Za-z_])""",
+         "Bind parameters: jdbcTemplate.query(\"... where id = ?\", mapper, id), or :name parameters in JPA queries. Map "
+         "sort columns through an allowlist.", suffixes=JVM_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("spring.csrf-disabled", "low", "Spring Security CSRF protection turned off",
+         r"csrf\s*\(\s*(?:AbstractHttpConfigurer::disable|\w+\s*->\s*\w+\.disable\(\))|\.csrf\(\)\s*\.disable\(\)"
+         r"|csrf\s*\{\s*disable\(\)\s*\}",
+         "Spring's docs: disabling is for services \"used only by non-browser clients\". Keep it on for anything a "
+         "browser logs into with a cookie (basic auth included).", suffixes=JVM_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("spring.permit-all", "medium", "Every remaining request is allowed without login",
+         r"anyRequest\(\)\s*\.permitAll\(\)|authorize\(\s*anyRequest\s*,\s*permitAll\s*\)",
+         "End the rules with anyRequest().authenticated() and open single paths with requestMatchers(...).permitAll().",
+         suffixes=JVM_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("spring.actuator-all", "medium", "Every Actuator endpoint exposed over HTTP",
+         r"management\.endpoints\.web\.exposure\.include\s*[=:]\s*[\"']?\*|exposure:\s*\r?\n\s+include:\s*[\"']?\*",
+         "By default only health is exposed. List what you need (health,info), keep env, heapdump, and loggers off "
+         "the public port (management.server.port), and secure the rest with Spring Security.",
+         suffixes=SPRING_CONF, skip_path=SPRING_DEV_PATH),
+    Rule("spring.error-stacktrace", "medium", "Error pages include the stack trace",
+         r"include-stacktrace\s*[=:]\s*[\"']?always",
+         "Leave spring.web.error.include-stacktrace at its default (never). Spring Boot 4 renamed server.error.* to "
+         "spring.web.error.*.", suffixes=SPRING_CONF, skip_path=SPRING_DEV_PATH),
+    Rule("spring.h2-console", "medium", "H2 database console turned on",
+         r"h2\.console\.enabled\s*[=:]\s*true",
+         "The H2 console is for development only (it is off by default). Turn it off outside a dev profile.",
+         suffixes=SPRING_CONF, skip_path=SPRING_DEV_PATH),
+    Rule("spring.noop-password", "high", "Passwords stored in plain text (NoOpPasswordEncoder)",
+         r"\bNoOpPasswordEncoder\b",
+         "Use PasswordEncoderFactories.createDelegatingPasswordEncoder() (bcrypt by default) or Argon2PasswordEncoder.",
+         suffixes=JVM_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("java.tls-off", "high", "TLS certificate or host name checks turned off",
+         r"\bNoopHostnameVerifier\b|ALLOW_ALL_HOSTNAME_VERIFIER|setHostnameVerifier\s*\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*->\s*true"
+         r"|checkServerTrusted\s*\([^)]*\)\s*(?:throws\s+[\w.]+\s*)?\{\s*\}",
+         "Remove it and fix the certificate or trust store instead.", suffixes=JVM_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("java.unsafe-deserialize", "medium", "Deserialization that can build any class",
+         r"\b(?:activate|enable)DefaultTyping\s*\(|new\s+ObjectInputStream\s*\(",
+         "Never deserialize untrusted bytes with ObjectInputStream, and don't turn on Jackson default typing. Use plain "
+         "JSON into fixed DTO classes.", suffixes=JVM_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    # ASP.NET Core
+    Rule("dotnet.sql-raw", "high", "SQL built from an interpolated or joined string (.NET)",
+         r"""(?:FromSqlRaw|ExecuteSqlRaw(?:Async)?|SqlQueryRaw)\s*(?:<[^>]*>)?\s*\(\s*(?:\$@?"|@\$"|"[^"\n]*"\s*\+)"""
+         r"""|new\s+(?:Sql|Npgsql|MySql|Sqlite|Oracle)Command\s*\(\s*(?:\$@?"|@\$"|"[^"\n]*"\s*\+)"""
+         r"""|CommandText\s*=\s*(?:\$@?"|@\$"|"[^"\n]*"\s*\+)"""
+         r"""|\.(?:Query|QueryAsync|Execute|ExecuteAsync|QueryFirst\w*|QuerySingle\w*)\s*(?:<[^>]*>)?\s*\(\s*(?:\$@?"|@\$")"""
+         r"""(?=[^"\n]*\b(?i:select|insert|update|delete)\b)""",
+         "Use FromSql($\"... {id}\") or FromSqlInterpolated, which send values as parameters, or SqlParameter and "
+         "Dapper parameters. EF Core's docs: FromSqlRaw \"can be vulnerable to SQL injection attacks\".",
+         suffixes=(".cs",), skip_path=OTHER_TEST_PATH),
+    Rule("dotnet.html-raw", "medium", "Output that skips Razor's HTML encoding",
+         r"Html\.Raw\s*\(|new\s+HtmlString\s*\(|\(MarkupString\)",
+         "Razor encodes output by default; keep it. If HTML is needed, clean it with an HTML sanitizer first.",
+         suffixes=CS_SUFFIXES, check=literal_only_check, skip_path=OTHER_TEST_PATH),
+    Rule("dotnet.antiforgery-off", "low", "Antiforgery (CSRF) check turned off",
+         r"\[IgnoreAntiforgeryToken\]|\.DisableAntiforgery\s*\(",
+         "Only for endpoints that never use cookie authentication or that verify a signature (webhooks).",
+         suffixes=CS_SUFFIXES),
+    Rule("dotnet.dev-exception", "medium", "Developer exception page turned on outside Development",
+         r"\bUseDeveloperExceptionPage\s*\(",
+         "Microsoft: \"Don't enable the Developer Exception Page unless the app is running in the Development "
+         "environment.\" WebApplication turns it on in Development by itself; use UseExceptionHandler elsewhere.",
+         suffixes=(".cs",), check=dev_exception_check, skip_path=OTHER_TEST_PATH),
+    Rule("dotnet.tls-off", "high", "TLS certificate checks turned off (.NET)",
+         r"(?:ServerCertificateCustomValidationCallback|RemoteCertificateValidationCallback|ServerCertificateValidationCallback)"
+         r"\s*\+?=\s*(?:\([^)]*\)|\w+)\s*=>\s*true|DangerousAcceptAnyServerCertificateValidator",
+         "Remove it and fix the certificate or trust store instead; otherwise anyone on the network can read the traffic.",
+         suffixes=(".cs",), skip_path=OTHER_TEST_PATH),
+    Rule("dotnet.unsafe-deserialize", "high", "Deserializer that lets the data choose the type",
+         r"\bBinaryFormatter\b|\bSoapFormatter\b|\bNetDataContractSerializer\b|\bLosFormatter\b"
+         r"|TypeNameHandling\s*=\s*TypeNameHandling\.(?:All|Auto|Objects|Arrays)",
+         "Use System.Text.Json into fixed types. BinaryFormatter was removed in .NET 9, and Json.NET says TypeNameHandling "
+         "\"should be used with caution\" with outside JSON.", suffixes=(".cs",), skip_path=OTHER_TEST_PATH),
+    Rule("dotnet.secret-in-appsettings", "high", "Password or secret written in appsettings",
+         r"""(?i)\b(?:password|pwd)\s*=\s*(?![;"'{$<*]|\s)[^;"'\s]{3,}"""
+         r"""|"(?:ClientSecret|ApiKey|SecretKey|Secret|Password|SigningKey)"\s*:\s*"(?!\s*"|<|\{|\$\{|(?i:change|replace|your|xxx|todo))[^"]{6,}\"""",
+         "Microsoft: \"Never store secrets in a configuration file such as appsettings.json\". Use the Secret Manager in "
+         "development and environment variables or a key vault in production, then change this secret.",
+         suffixes=(".json",), path=r"(^|/)appsettings(?!\.Development)[\w.]*\.json$"),
+    # Go
+    Rule("go.sql-interp", "high", "SQL built with fmt.Sprintf or + (Go)",
+         r"""\.(?:Query|QueryRow|Exec|QueryContext|QueryRowContext|ExecContext|Prepare|PrepareContext|Raw|Where|Order|Having"""
+         r"""|Joins|Group|Queryx|QueryRowx|MustExec|NamedExec)\s*\(\s*(?:[\w&.]+\s*,\s*)?(?:fmt\.Sprintf\s*\(|"[^"\n]*"\s*\+\s*\w)"""
+         r"""|\.(?:Select|Get)\s*\(\s*(?:[\w&.]+\s*,\s*)?(?:fmt\.Sprintf\s*\(\s*"(?i:[^"\n]*\bselect\b)"""
+         r"""|"(?i:[^"\n]*\bselect\b)[^"\n]*"\s*\+\s*\w)""",
+         "Use placeholders: db.QueryContext(ctx, \"... WHERE id = $1\", id) (? for MySQL), or GORM's Where(\"name = ?\", "
+         "name). Map sort columns through an allowlist.", suffixes=GO_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("go.text-template", "medium", "text/template used for web pages (no HTML escaping)",
+         r'"text/template"',
+         "Use html/template, which escapes by context (HTML, JavaScript, CSS, URLs). Go's docs: it \"should be used "
+         "instead of text/template whenever the output is HTML\".", suffixes=GO_SUFFIXES, check=go_template_check,
+         skip_path=OTHER_TEST_PATH),
+    Rule("go.template-unescaped", "medium", "Value marked safe skips html/template escaping",
+         r"\btemplate\.(?:HTML|JS|JSStr|URL|HTMLAttr|CSS|Srcset)\s*\(\s*(?![\"`])",
+         "Go's docs: \"Use of this type presents a security risk\". Pass plain strings and let the template escape them, "
+         "or sanitize HTML first (bluemonday).", suffixes=GO_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("go.exec-shell", "high", "Shell command built from a string (Go)",
+         r"""exec\.Command(?:Context)?\s*\(\s*(?:ctx\s*,\s*)?"(?:/bin/|/usr/bin/)?(?:sh|bash|zsh|cmd(?:\.exe)?|powershell)"\s*,\s*"(?:-c|/c|/C|-Command)\"""",
+         "Run the program directly with separate arguments: exec.CommandContext(ctx, \"convert\", path, \"out.png\").",
+         suffixes=GO_SUFFIXES, check=go_shell_check, skip_path=OTHER_TEST_PATH),
+    Rule("go.tls-off", "high", "TLS certificate checks turned off (InsecureSkipVerify)",
+         r"\bInsecureSkipVerify\s*:\s*true",
+         "Go's docs: in this mode \"TLS is susceptible to machine-in-the-middle attacks\". Remove it, and add the right CA "
+         "to RootCAs instead.", suffixes=GO_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    Rule("go.weak-random", "medium", "math/rand used for a secret",
+         r"\brand\.(?:Intn|Int|Int31n|Int63n|IntN|Int64N|Uint32|Uint64|Read|Perm)\s*\(",
+         "Go's docs: math/rand \"should not be used for security-sensitive work\". Use crypto/rand (rand.Text() for "
+         "tokens, Go 1.24+).", suffixes=GO_SUFFIXES, check=go_rand_check, skip_path=OTHER_TEST_PATH,
+         require=r"(?i:token|secret|passw|otp|nonce|salt|session|reset|api_?key|code)"),
+    Rule("go.no-timeouts", "low", "HTTP server without timeouts",
+         r"\bhttp\.ListenAndServe(?:TLS)?\s*\(|http\.Server\s*\{",
+         "http.ListenAndServe uses a Server with no timeouts, so slow clients can hold connections open. Use "
+         "&http.Server{ReadHeaderTimeout: 5 * time.Second, ReadTimeout: ..., WriteTimeout: ..., IdleTimeout: ...}.",
+         suffixes=GO_SUFFIXES, check=go_server_check, skip_path=OTHER_TEST_PATH),
+    Rule("go.path-user-input", "medium", "File path built from the request (Go)",
+         r"(?:filepath\.Join|path\.Join|http\.ServeFile|os\.(?:Open|ReadFile|Create))\s*\([^)\n]*(?:\.FormValue\(|\.URL\.Query\(\)"
+         r"|\.PathValue\(|\.Param\(|\.Query\(|chi\.URLParam\(|mux\.Vars\()",
+         "Open files through os.Root (Go 1.24+), which refuses paths outside the folder, or check filepath.IsLocal(name) "
+         "first.", suffixes=GO_SUFFIXES, skip_path=OTHER_TEST_PATH),
+    # Firebase rules
+    Rule("firebase.rules-open", "high", "Firebase rules let anyone write",
+         r"\ballow\s+((?:read|write|get|list|create|update|delete)(?:\s*,\s*(?:read|write|get|list|create|update|delete))*)"
+         r"\s*(?::\s*if\s+true\s*)?;",
+         "Firebase: open access means \"anyone who guesses your project ID can steal, modify, or delete the data.\" "
+         "Require request.auth and check ownership, such as request.auth.uid == userId.",
+         suffixes=(".rules",), check=firebase_rules_check),
+    Rule("firebase.rules-test-mode", "high", "Firebase starter (test mode) rules still in place",
+         r"request\.time\s*<\s*timestamp\.date\s*\(",
+         "These starter rules let anyone read, change, and delete all data until the date, then block every client. "
+         "Write real rules before launch and test them with the emulator.", suffixes=(".rules",)),
+    Rule("firebase.rules-any-user", "medium", "Any signed-in user can reach every document or file",
+         r"\ballow\s+[\w\s,]*\b(?:read|write|get|list|create|update|delete)\b[\w\s,]*:\s*if\s+request\.auth\s*!=\s*null\s*;",
+         "Anyone can sign up, so this is close to public. Firebase lists it as insecure. Limit each path to its owner "
+         "(request.auth.uid == userId) or a role in a custom claim.", suffixes=(".rules",), check=firebase_any_user_check),
+    Rule("firebase.rtdb-open", "high", "Realtime Database rules let anyone write",
+         r"""["']\.(read|write)["']\s*:\s*(?:true|["']true["'])""",
+         "Use \"auth != null\" with a check on $uid, such as \".write\": \"$uid === auth.uid\".",
+         suffixes=(".json",), path=r"(^|/)(?:database[\w.-]*\.rules|[\w.-]*rules)\.json$", check=rtdb_check),
     Rule("html.alpine-x-html", "medium", "Alpine x-html renders raw HTML", r"\bx-html\s*=",
          "Use x-text, or sanitize with DOMPurify before using x-html.",
          suffixes=(".php", ".html", ".htm", ".js", ".ts", ".vue"), check=xhtml_check),
@@ -1215,6 +1510,7 @@ def detect_stack(root, rep):
             rep.stack.append("Node project")
     detect_python(root, info, rep)
     detect_wordpress(root, info, rep)
+    detect_more(root, info, rep)
     if (root / "supabase").is_dir():
         info["supabase"] = True
         if not any(s.startswith("Supabase") for s in rep.stack):
@@ -1253,6 +1549,69 @@ def detect_wordpress(root, info, rep):
         version = core_pin.strip()
     info["wp_version"] = version
     rep.stack.append("WordPress " + (version or "?") if kind == "site" else "WordPress " + kind)
+
+
+def detect_more(root, info, rep):
+    """Rails, Spring Boot, ASP.NET Core, Go, and Firebase, from their project files at the root."""
+    gemfile = read_text(root / "Gemfile") or ""
+    if re.search(r"""^\s*gem\s+["']rails["']""", gemfile, re.M):
+        lock = read_text(root / "Gemfile.lock") or ""
+        m = re.search(r"^ {4}rails \((\d+\.\d+[\w.]*)\)", lock, re.M)
+        info["rails"], info["rails_version"] = True, m.group(1) if m else None
+        rep.stack.append("Rails " + (m.group(1) if m else "?"))
+    build = "\n".join(read_text(root / n) or "" for n in ("pom.xml", "build.gradle", "build.gradle.kts"))
+    if "spring-boot" in build or "org.springframework.boot" in build:
+        info["spring"] = True
+        rep.stack.append("Spring Boot")
+    projects = sorted(set(root.glob("*.csproj")) | set(root.glob("*/*.csproj")) | set(root.glob("src/*/*.csproj")))
+    web = [(p, read_text(p) or "") for p in projects]
+    web = [(p, t) for p, t in web if "Microsoft.NET.Sdk.Web" in t or "Microsoft.AspNetCore" in t]
+    if web:
+        info["dotnet"] = True
+        info["dotnet_targets"] = [(p.relative_to(root).as_posix(), f) for p, t in web
+                                  for f in re.findall(r"<TargetFrameworks?>([^<]+)</TargetFrameworks?>", t)]
+        frameworks = sorted({f.strip() for _, fs in info["dotnet_targets"] for f in fs.split(";") if "$(" not in f and f.strip()})
+        rep.stack.append("ASP.NET Core " + (", ".join(frameworks) or "?"))
+    gomod = read_text(root / "go.mod") or ""
+    if gomod:
+        info["go"] = True
+        info["gin"] = "github.com/gin-gonic/gin" in gomod
+        names = [n for k, n in (("gin-gonic/gin", "Gin"), ("labstack/echo", "Echo"), ("go-chi/chi", "chi"),
+                                ("gofiber/fiber", "Fiber")) if k in gomod]
+        rep.stack.append("Go" + (" (" + ", ".join(names) + ")" if names else ""))
+    if (root / "firebase.json").is_file() or any(root.glob("*.rules")) or (root / "database.rules.json").is_file():
+        info["firebase"] = True
+        rep.stack.append("Firebase")
+
+
+# Rails maintenance policy, rubyonrails.org/maintenance (checked 2026-12-24): security fixes for these series only.
+RAILS_SECURITY = {(8, 1): "10 October 2027", (8, 0): "31 January 2027"}
+# .NET support policy, dotnet.microsoft.com/platform/support/policy/dotnet-core (checked 2026-12-24).
+DOTNET_SUPPORTED = {10: "14 November 2028", 11: "14 November 2028"}
+
+
+def check_more(root, files, info, rep):
+    """Project checks for the short-note stacks: versions out of security support, and Gin's proxy trust."""
+    v = info.get("rails_version")
+    if v and re.match(r"\d+\.\d+", v):
+        line = tuple(int(x) for x in re.match(r"(\d+)\.(\d+)", v).groups())
+        if line not in RAILS_SECURITY and line < max(RAILS_SECURITY):
+            rep.add("medium", "deps.rails-outdated", "Rails %s no longer gets security fixes" % v, "Gemfile.lock", None,
+                    None, "Upgrade to Rails 8.1 (security fixes until 10 October 2027) or 8.0 (until 31 January 2027).")
+    for rel, frameworks in info.get("dotnet_targets", []):
+        for f in frameworks.split(";"):
+            m = re.match(r"\s*net(?:coreapp)?(\d+)\.\d+", f)
+            if m and int(m.group(1)) not in DOTNET_SUPPORTED and (f.strip().startswith("netcoreapp") or int(m.group(1)) < 10):
+                rep.add("medium", "deps.dotnet-outdated", ".NET target %s is out of support" % f.strip(), rel, None, None,
+                        "Move to .NET 10 (LTS, supported until 14 November 2028). .NET 8 and 9 stopped getting security "
+                        "fixes on 10 November 2026.")
+    if info.get("gin"):
+        code = [t for rel, t in files if rel.endswith(".go") and not re.search(OTHER_TEST_PATH, rel)]
+        if code and not any("SetTrustedProxies" in t for t in code):
+            rep.add("low", "go.gin-trusts-all-proxies", "Gin trusts every proxy by default", "go.mod", None, None,
+                    "Gin's docs: it \"trusts all proxies by default ... this is NOT safe\", so c.ClientIP() (and rate "
+                    "limits keyed on it) can be faked with X-Forwarded-For. Call r.SetTrustedProxies([]string{\"10.0.0.1\"}) "
+                    "with your proxy's address, or SetTrustedProxies(nil) when there is none.")
 
 
 # WordPress releases, from wordpress.org/download/releases and the WordPress/WordPress tags (checked 2026-12-24).
@@ -1676,6 +2035,17 @@ def check_cors(rel, text, rep):
             n = line_of(text, any_origin.start())
             rep.add("high", "cors.any-credentials", "CORS allows any origin together with credentials", rel, n,
                     snippet(text.splitlines(), n), "List exact origins (allow_origins, CORS_ALLOWED_ORIGINS); never any "
+                    "origin together with credentials.")
+        return
+    if rel.lower().endswith((".cs",) + JVM_SUFFIXES):
+        # Reflecting every origin while sending cookies lets any site act as the logged-in user.
+        any_origin = re.search(r"SetIsOriginAllowed\s*\(\s*(?:_|\w+)\s*=>\s*true\s*\)"
+                               r"|allowedOriginPatterns\s*\(\s*\"\*\"|setAllowedOriginPatterns\s*\([^)]*\"\*\"", text)
+        creds = re.search(r"AllowCredentials\s*\(\s*\)|allowCredentials\s*\(\s*true\s*\)|setAllowCredentials\s*\(\s*true", text)
+        if any_origin and creds:
+            n = line_of(text, any_origin.start())
+            rep.add("high", "cors.any-credentials", "CORS allows any origin together with credentials", rel, n,
+                    snippet(text.splitlines(), n), "List exact origins (WithOrigins, allowedOrigins); never allow every "
                     "origin together with credentials.")
         return
     if not rel.lower().endswith(JS_SUFFIXES):
@@ -2541,6 +2911,7 @@ def main():
     check_node(files, info, rep)
     check_python(root, files, info, rep)
     check_wordpress(root, files, info, rep, tracked)
+    check_more(root, files, info, rep)
     check_alpine_csp(files, info, rep)
     if args.audit:
         run_audits(root, rep)
