@@ -2,7 +2,9 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
-## Unreleased
+## v2.5 (2026-12-24)
+
+More stacks, the second part of v3: guides and scan rules for Node (Express, NestJS), Python (Django, DRF, FastAPI, Flask), and WordPress, plus short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase. Aegis now covers 13 stacks.
 
 The skill description now names every stack with a guide (Laravel, Next.js, Supabase, Node, Django, FastAPI, Flask, WordPress, Rails, Spring, ASP.NET, Go, Firebase). The wording was tightened to fit the 1,024-character limit without dropping a topic or trigger. Trigger test, 40 messages (10 new ones for Express, Django, WordPress, Rails, and Firebase), 3 runs each: Aegis turned on for 20 of 20 security tasks and stayed off for 20 of 20 others. Test 2 with 5 new tasks (Express login, a Django staff page, a WordPress contact form, Rails password reset, Firestore order rules), 3 runs each with a blind grader: Aegis on 99%, off 71%. It led to two guide fixes: the Rails note now adds a minimum password length in code (`has_secure_password` sets none), and the Firebase note says to tell users the web API key is public by design.
 

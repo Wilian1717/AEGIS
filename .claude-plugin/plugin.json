@@ -1,6 +1,6 @@
 {
   "name": "aegis",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Website defense skill: Claude builds security into websites while writing the code, checks it with scan scripts, and reports what is protected and what is still open.",
   "author": {
     "name": "Wilian1717"
@@ -8,5 +8,23 @@
   "homepage": "https://github.com/Wilian1717/AEGIS",
   "repository": "https://github.com/Wilian1717/AEGIS",
   "license": "MIT",
-  "keywords": ["security", "owasp", "laravel", "nextjs", "supabase", "audit"]
+  "keywords": [
+    "security",
+    "owasp",
+    "audit",
+    "laravel",
+    "nextjs",
+    "supabase",
+    "node",
+    "express",
+    "django",
+    "fastapi",
+    "flask",
+    "wordpress",
+    "rails",
+    "spring",
+    "aspnet",
+    "go",
+    "firebase"
+  ]
 }
