@@ -2,9 +2,9 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
-## Unreleased
+## v2.4 (2026-12-24)
 
-v3 part 1: the sharing kit.
+The sharing kit, the first part of v3. Nothing changed in SKILL.md, the guides, or the scripts.
 
 - MIT license (`LICENSE`), also packed into `aegis.skill`.
 - `CONTRIBUTING.md` with the rules for every change, and `SECURITY.md` for private reports of problems in Aegis itself.

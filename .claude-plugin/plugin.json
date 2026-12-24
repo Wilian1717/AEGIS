@@ -1,6 +1,6 @@
 {
   "name": "aegis",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Website defense skill: Claude builds security into websites while writing the code, checks it with scan scripts, and reports what is protected and what is still open.",
   "author": {
     "name": "Wilian1717"

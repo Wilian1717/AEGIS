@@ -4,7 +4,7 @@ Aegis is a Claude skill that makes Claude build websites with security already b
 
 Without Aegis, Claude writes code that works but can forget security steps. With Aegis, Claude follows the same security checklist every time.
 
-> **Status:** v2.3 (December 2026). The scan and probe are tested on sample projects with planted bugs and checked on real projects for false alarms. In side-by-side tests on 8 tasks (3 runs each, blind grading), Claude scored 98% with Aegis and 59% without it, and Aegis turned on for 14 of 15 security tasks and stayed off for 15 of 15 others.
+> **Status:** v2.4 (December 2026). The scan and probe are tested on sample projects with planted bugs and checked on real projects for false alarms. In side-by-side tests on 8 tasks (3 runs each, blind grading), Claude scored 98% with Aegis and 59% without it, and Aegis turned on for 14 of 15 security tasks and stayed off for 15 of 15 others.
 
 ## What it does
 
@@ -174,7 +174,7 @@ Bug reports, false alarms, new stacks, and fixes are welcome. Read [CONTRIBUTING
 
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
-- **Unreleased:** MIT license, contributing guide, security policy, issue and pull request templates, tests in GitHub Actions on Windows, macOS, and Linux (Python 3.8 and newest), release workflow that attaches the skill package, and install as a Claude Code plugin.
+- **v2.4** (2026-12-24): MIT license, contributing guide, security policy, issue and pull request templates, tests in GitHub Actions on Windows, macOS, and Linux (Python 3.8 and newest), release workflow that attaches the skill package, and install as a Claude Code plugin.
 - **v2.3** (2026-12-23): with/without tests (98% vs 59%) and trigger tests passed; default rate limits table, fake-success honeypot, ID checks, local development notes for CSP and HSTS; secure feature recipes for Laravel and Next.js (login, reset, contact form, upload, checkout, admin, API tokens, webhooks); the contact form recipes ship a Turnstile check that is off until set up; the Next.js helpers include the session refresh `proxy.ts`; the CSRF check knows Laravel 13's `preventRequestForgery`; audits give every scan finding a verdict; PIN sign-in only for low-power staff roles; React2Shell fixed versions; the scan flags Next.js versions below the last security release; the description names search, own records, exports, and chatbots; `--audit` shows one finding per composer package and the npm fix version.
 - **v2.2** (2026-12-11): far fewer scan false alarms; 15 new scan checks for Laravel, Next.js, and Supabase, including secrets in git history; `.aegisignore` and SARIF; `--audit` splits shipping and dev-only packages; probe CDN and Supabase checks; the audit scorecard; 5 new templates.
 - **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates; guides for AI features, threat modeling, and security testing.
