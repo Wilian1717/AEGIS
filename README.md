@@ -44,7 +44,7 @@ Without Aegis, Claude writes code that works but can forget security steps: a mi
 
 ## Proof
 
-Every number below comes from tests run with this repo's test kit (`tests/`) between 2026-12-11 and 2026-12-24.
+Every number below comes from tests run with this repo's test kit (`tests/`) between 2026-12-11 and 2026-12-24. **How the tests work, every task's score, and the limits: [RESULTS.md](RESULTS.md).**
 
 | Test | Result |
 |---|---|
@@ -274,7 +274,7 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 ## Roadmap
 
 - **Done:** v3 parts 1 to 3: sharing kit and CI (v2.4), 13 stacks (v2.5), privacy laws, payment webhooks, and breach notices (v2.6).
-- **Next, v3.0:** go public: published test results and listings on skill registries.
+- **Next, v3.0:** go public, with the test results in [RESULTS.md](RESULTS.md) and listings on skill registries.
 - Ideas and requests are welcome in the issues.
 
 ## Contributing
