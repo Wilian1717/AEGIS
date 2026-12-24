@@ -4,6 +4,20 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 ## Unreleased
 
+v3 part 2b: Python (Django, Django REST Framework, FastAPI, Flask).
+
+### Guides
+- `references/stack-python.md`: private-by-default views (`LoginRequiredMiddleware`, DRF's `AllowAny` default, FastAPI router dependencies), validation and `response_model`, raw SQL in Django and SQLAlchemy, templates and XSS (`|safe`, `mark_safe`, Jinja's off-by-default autoescape), DEBUG and secret keys, Django deployment settings and built-in CSP (6.0+), CSRF and CORS, proxies (`SECURE_PROXY_SSL_HEADER`, Uvicorn `--forwarded-allow-ips`, ProxyFix), rate limits, password hashing, and dangerous functions (pickle, YAML, shell, eval, tar, requests). Facts checked on 2026-12-24 against the official docs and the projects' GitHub sources.
+- SKILL.md's reference map lists it.
+
+### Scan
+- Detects Django, FastAPI, and Flask from `requirements*.txt`, `pyproject.toml`, `Pipfile`, or `manage.py`, and scans `.jinja`, `.j2`, and `Procfile` files too.
+- 21 new rules. High: `py.sql-interp`, `py.shell-interp`, `py.eval`, `py.mass-assign`, `py.secret-key-literal`, `py.tls-off`, `py.jwt-unverified`, `py.weak-hash` (and `py.debug-on` when the Flask debugger listens on 0.0.0.0). Medium: `py.debug-on`, `py.allowed-hosts-any`, `py.unsafe-deserialize`, `py.mark-safe`, `py.template-safe`, `py.proxy-trust-all`, `py.send-file-user-path`, `py.open-redirect`, `py.fields-all`, `py.tarfile-extract`, `py.weak-random`. Low: `py.jinja-autoescape`, `py.csrf-exempt`.
+- Project checks: `py.drf-allow-any` (Medium), `py.django-deploy-settings`, `py.no-security-headers`, `py.no-rate-limit` (Low), and `deps.django-outdated` (Medium) from a table of supported Django lines (`DJANGO_LATEST`, checked 2026-12-24). `cors.any-credentials` now also reads FastAPI, django-cors-headers, and Flask-CORS settings.
+- Developer settings files (`settings/local.py`, `settings_dev.py`) and test files are skipped where a shortcut is normal.
+- New test projects `py-vuln` (13 High, 16 Medium, 6 Low), `py-clean` (0 findings), and `py-flask` (2 Low). The other baselines didn't change.
+- False alarm check on djangoproject.com, FastAPI's full-stack template, and Flask's tutorial. Fixed: HTML rendered on the server, `striptags` output, `help_text`, and plain text emails are now Low template leads instead of Medium (lesson 55), and translated fixed strings in `mark_safe(_(...))` are skipped (lesson 56).
+
 v3 part 2a: Node (Express and NestJS).
 
 ### Guides

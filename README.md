@@ -106,13 +106,14 @@ laravel.idor | app/Http/Controllers/Admin/* | 2027-06-30 | admin only, every rou
 ```
 aegis/
 ├── SKILL.md            # the main playbook Claude reads when Aegis turns on
-├── references/         # 18 topic guides and 13 feature recipes, opened only when a task needs them
+├── references/         # 19 topic guides and 13 feature recipes, opened only when a task needs them
 │   ├── levels.md       # full checklist for each defense level
 │   ├── threat-modeling.md, auth-sessions.md, access-control.md,
 │   ├── injection-xss-ssrf.md, browser-defenses.md, file-uploads.md,
 │   ├── api-abuse.md, config-deploy.md, dependencies.md, logging-monitoring.md,
 │   ├── payments-privacy.md, self-hosted-lan.md, ai-llm-security.md,
-│   ├── security-testing.md, stack-laravel.md, stack-nextjs-supabase.md, stack-node.md
+│   ├── security-testing.md, stack-laravel.md, stack-nextjs-supabase.md,
+│   │   stack-node.md, stack-python.md
 │   ├── recipes-laravel-*.md  # auth, contact form, uploads, payments, admin, API tokens
 │   ├── recipes-nextjs-*.md   # the same for Next.js with Supabase, plus shared helpers
 ├── scripts/
@@ -132,7 +133,7 @@ aegis/
     └── incident-response.md
 ```
 
-Stack coverage: deep guidance for **Laravel** (Blade, Inertia, Livewire, Alpine) and **Next.js with Supabase**, plus a guide and scan rules for **Node APIs** (Express, NestJS). Other stacks get the core rules and topic guides.
+Stack coverage: deep guidance for **Laravel** (Blade, Inertia, Livewire, Alpine) and **Next.js with Supabase**, plus a guide and scan rules each for **Node APIs** (Express, NestJS) and **Python** (Django, Django REST Framework, FastAPI, Flask). Other stacks get the core rules and topic guides.
 
 ## Token cost
 
@@ -174,7 +175,7 @@ Bug reports, false alarms, new stacks, and fixes are welcome. Read [CONTRIBUTING
 
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
-- **Unreleased:** Node guide for Express and NestJS (`references/stack-node.md`, facts checked 2026-12-24) and 16 scan rules for it: raw SQL with variables, mass assignment from `req.body`, shell commands, session secrets in code, `trust proxy` true, file paths and redirects from the request, error stacks, MongoDB `$where`, ValidationPipe without whitelist, unvalidated Nest bodies, missing security headers, and more.
+- **Unreleased:** Python guide for Django, DRF, FastAPI, and Flask (`references/stack-python.md`) with 26 scan checks (raw SQL with f-strings or %, shell commands, eval, mass assignment from the request, secret keys and DEBUG in code, TLS off, unverified JWTs, pickle and unsafe YAML, `|safe` and `mark_safe`, open redirects, file paths, `fields = "__all__"`, tar extraction, proxy trust, DRF's open default, Django deployment settings, a Django version table). Node guide for Express and NestJS (`references/stack-node.md`, facts checked 2026-12-24) and 16 scan rules for it: raw SQL with variables, mass assignment from `req.body`, shell commands, session secrets in code, `trust proxy` true, file paths and redirects from the request, error stacks, MongoDB `$where`, ValidationPipe without whitelist, unvalidated Nest bodies, missing security headers, and more.
 - **v2.4** (2026-12-24): MIT license, contributing guide, security policy, issue and pull request templates, tests in GitHub Actions on Windows, macOS, and Linux (Python 3.8 and newest), release workflow that attaches the skill package, and install as a Claude Code plugin.
 - **v2.3** (2026-12-23): with/without tests (98% vs 59%) and trigger tests passed; default rate limits table, fake-success honeypot, ID checks, local development notes for CSP and HSTS; secure feature recipes for Laravel and Next.js (login, reset, contact form, upload, checkout, admin, API tokens, webhooks); the contact form recipes ship a Turnstile check that is off until set up; the Next.js helpers include the session refresh `proxy.ts`; the CSRF check knows Laravel 13's `preventRequestForgery`; audits give every scan finding a verdict; PIN sign-in only for low-power staff roles; React2Shell fixed versions; the scan flags Next.js versions below the last security release; the description names search, own records, exports, and chatbots; `--audit` shows one finding per composer package and the npm fix version.
 - **v2.2** (2026-12-11): far fewer scan false alarms; 15 new scan checks for Laravel, Next.js, and Supabase, including secrets in git history; `.aegisignore` and SARIF; `--audit` splits shipping and dev-only packages; probe CDN and Supabase checks; the audit scorecard; 5 new templates.

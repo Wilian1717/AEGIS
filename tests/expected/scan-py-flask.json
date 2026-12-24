@@ -1,0 +1,18 @@
+{
+  "target": "scan py-flask",
+  "summary": "2 low",
+  "findings": [
+    {
+      "severity": "low",
+      "rule": "py.no-rate-limit",
+      "file": "requirements.txt",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "py.no-security-headers",
+      "file": "requirements.txt",
+      "line": 0
+    }
+  ]
+}

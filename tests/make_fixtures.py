@@ -1050,6 +1050,365 @@ test('creates', async () => {
 """)
 
 
+def py_vuln():
+    """Django, FastAPI, and Flask code with one planted problem per Python rule (v3 part 2b)."""
+    r = BASE / "py-vuln"
+    write(r, "requirements.txt", "django==5.2.10\ndjangorestframework==3.16.1\nfastapi==0.168.4\nflask==3.1.3\n"
+                                 "pyyaml==6.0.5\nrequests==2.32.5\nsqlalchemy==2.1.10\npyjwt==2.10.1\n")
+    write(r, "manage.py", "import os, sys\nos.environ.setdefault('DJANGO_SETTINGS_MODULE', 'mysite.settings')\n")
+    write(r, "mysite/settings.py", """from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SECRET_KEY = "django-insecure-AEGISFAKEKEY1234567890"
+DEBUG = True
+ALLOWED_HOSTS = ["*"]
+MIDDLEWARE = [
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+]
+CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_CREDENTIALS = True
+""")
+    write(r, "shop/views.py", """import hashlib
+import os
+import pickle
+import random
+import subprocess
+import tarfile
+
+import requests
+import yaml
+from django.db import connection
+from django.http import FileResponse, HttpResponse, HttpResponseRedirect
+from django.utils.safestring import mark_safe
+from django.views.decorators.csrf import csrf_exempt
+
+from .models import Order, Profile
+
+
+def search(request):
+    q = request.GET.get("q", "")
+    with connection.cursor() as cur:
+        cur.execute(f"SELECT * FROM shop_order WHERE note LIKE '%{q}%'")
+        rows = cur.fetchall()
+    by_status = Order.objects.raw("SELECT * FROM shop_order WHERE status = '%s'" % request.GET["status"])
+    return HttpResponse(len(rows) + len(list(by_status)))
+
+
+def update_profile(request):
+    Profile.objects.filter(user=request.user).update(**request.POST)
+    return HttpResponse("ok")
+
+
+def done(request):
+    return HttpResponseRedirect(request.GET["next"])
+
+
+def download(request):
+    f = open(os.path.join("/srv/files", request.GET["name"]), "rb")
+    return FileResponse(f)
+
+
+@csrf_exempt
+def webhook(request):
+    return HttpResponse("ok")
+
+
+def convert(request):
+    subprocess.run(f"convert {request.GET['file']} out.png", shell=True)
+    return HttpResponse("ok")
+
+
+def preview(request):
+    return HttpResponse(mark_safe(request.GET["html"]))
+
+
+def restore(request):
+    data = pickle.loads(request.body)
+    settings = yaml.load(request.body, Loader=yaml.Loader)
+    return HttpResponse(str(data) + str(settings))
+
+
+def new_reset_token():
+    token = str(random.randint(100000, 999999))
+    return token
+
+
+def legacy_hash(password):
+    return hashlib.md5(password.encode()).hexdigest()
+
+
+def calc(request):
+    return HttpResponse(eval(request.GET["expr"]))
+
+
+def fetch(url):
+    return requests.get(url, verify=False, timeout=10)
+
+
+def unpack(path):
+    with tarfile.open(path) as tar:
+        tar.extractall("/srv/unpacked")
+""")
+    write(r, "shop/forms.py", """from django import forms
+
+from .models import Order
+
+
+class OrderForm(forms.ModelForm):
+    class Meta:
+        model = Order
+        fields = "__all__"
+""")
+    write(r, "shop/templates/shop/order.html", "<h1>Order {{ order.id }}</h1>\n<p>{{ order.note|safe }}</p>\n")
+    # Lesson 55: HTML built on the server (a name ending in html) and a plain text email are only Low leads.
+    write(r, "shop/templates/shop/post.html", "<article>{{ post.body_html|safe }}</article>\n")
+    write(r, "shop/templates/registration/password_reset_email.txt.html",
+          "{% autoescape off %}\nReset your password: {{ protocol }}://{{ domain }}{{ url }}\n{% endautoescape %}\n")
+    write(r, "api/main.py", """import jwt
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+app = FastAPI()
+
+
+@app.get("/orders")
+def orders(sort: str, db=None):
+    return db.execute(text("SELECT * FROM orders ORDER BY " + sort))
+
+
+@app.get("/me")
+def me(token: str):
+    return jwt.decode(token, options={"verify_signature": False})
+
+
+@app.get("/go")
+def go(request: Request):
+    return RedirectResponse(request.query_params["next"])
+""")
+    write(r, "webapp/app.py", """from flask import Flask, request, send_file
+from jinja2 import Environment, FileSystemLoader
+
+app = Flask(__name__)
+app.secret_key = "dev-key-123"
+emails = Environment(loader=FileSystemLoader("templates"))
+
+
+@app.route("/file")
+def file():
+    return send_file(request.args["path"])
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", debug=True)
+""")
+    write(r, "Procfile", 'web: uvicorn api.main:app --proxy-headers --forwarded-allow-ips="*"\n')
+
+
+def py_clean():
+    """The safe versions of py-vuln. Must give no Medium or High finding."""
+    r = BASE / "py-clean"
+    write(r, "requirements.txt", "django==6.1.4\ndjango-axes==8.0.0\nfastapi==0.168.4\nflask==3.1.3\nslowapi==0.1.9\n"
+                                 "nh3==0.3.0\npyyaml==6.0.5\nrequests==2.32.5\nsqlalchemy==2.1.10\npyjwt==2.10.1\n")
+    write(r, "manage.py", "import os, sys\nos.environ.setdefault('DJANGO_SETTINGS_MODULE', 'mysite.settings.base')\n")
+    write(r, "mysite/settings/base.py", """import os
+
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
+ALLOWED_HOSTS = ["shop.example.com"]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "axes.middleware.AxesMiddleware",
+]
+SECURE_HSTS_SECONDS = 31536000
+SECURE_SSL_REDIRECT = True
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+CORS_ALLOWED_ORIGINS = ["https://shop.example.com"]
+CORS_ALLOW_CREDENTIALS = True
+""")
+    # A developer's own settings may switch things on: they are not flagged.
+    write(r, "mysite/settings/local.py", 'from .base import *\n\nDEBUG = True\nSECRET_KEY = "local-only-key"\nALLOWED_HOSTS = ["*"]\n')
+    write(r, "shop/views.py", """import hashlib
+import json
+import secrets
+import subprocess
+import tarfile
+
+import requests
+import yaml
+from django.contrib.auth.hashers import make_password
+from django.db import connection
+from django.http import FileResponse, HttpResponse, HttpResponseRedirect
+from django.utils.html import format_html
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
+
+from .forms import ProfileForm
+from .models import Order
+
+FILES = {"terms": "/srv/files/terms.pdf", "menu": "/srv/files/menu.pdf"}
+
+
+def search(request):
+    q = request.GET.get("q", "")
+    with connection.cursor() as cur:
+        cur.execute("SELECT * FROM shop_order WHERE note LIKE %s", ["%" + q + "%"])
+        rows = cur.fetchall()
+    by_status = Order.objects.raw("SELECT * FROM shop_order WHERE status = %s", [request.GET["status"]])
+    return HttpResponse(len(rows) + len(list(by_status)))
+
+
+def update_profile(request):
+    form = ProfileForm(request.POST, instance=request.user.profile)
+    if form.is_valid():
+        form.save()
+    return HttpResponse("ok")
+
+
+def done(request):
+    nxt = request.GET.get("next", "/")
+    if not url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}):
+        nxt = "/"
+    return HttpResponseRedirect(nxt)
+
+
+def download(request):
+    path = FILES.get(request.GET.get("name"))
+    if path is None:
+        return HttpResponse(status=404)
+    return FileResponse(open(path, "rb"))
+
+
+def convert(path):
+    subprocess.run(["convert", path, "out.png"], check=True)
+
+
+def preview(note):
+    # Lesson 56: a translated fixed string is safe to mark safe.
+    warning = mark_safe(_("<strong>Do not share this link.</strong>"))
+    return format_html("<p>{}</p>", note) + mark_safe("<br>") + warning
+
+
+def restore(request):
+    data = json.loads(request.body)
+    settings = yaml.safe_load(request.body)
+    return HttpResponse(str(data) + str(settings))
+
+
+def new_reset_token():
+    token = secrets.token_urlsafe(32)
+    return token
+
+
+def store_password(password):
+    return make_password(password)
+
+
+def checksum(blob):
+    return hashlib.sha256(blob).hexdigest()
+
+
+def fetch(url):
+    return requests.get(url, timeout=10)
+
+
+def unpack(path):
+    with tarfile.open(path) as tar:
+        tar.extractall("/srv/unpacked", filter="data")
+""")
+    write(r, "shop/forms.py", """from django import forms
+
+from .models import Profile
+
+
+class ProfileForm(forms.ModelForm):
+    class Meta:
+        model = Profile
+        fields = ["display_name", "phone"]
+""")
+    write(r, "shop/templates/shop/order.html", "<h1>Order {{ order.id }}</h1>\n<p>{{ order.note }}</p>\n")
+    write(r, "api/main.py", """import os
+
+import jwt
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from sqlalchemy import text
+
+app = FastAPI()
+app.add_middleware(CORSMiddleware, allow_origins=["https://shop.example.com"], allow_credentials=True)
+QUERIES = {
+    "newest": text("SELECT * FROM orders WHERE user_id = :uid ORDER BY created_at DESC"),
+    "total": text("SELECT * FROM orders WHERE user_id = :uid ORDER BY total DESC"),
+}
+
+
+@app.get("/orders")
+def orders(user_id: int, sort: str = "newest", db=None):
+    return db.execute(QUERIES.get(sort, QUERIES["newest"]), {"uid": user_id})
+
+
+@app.get("/me")
+def me(token: str):
+    return jwt.decode(token, os.environ["JWT_SECRET"], algorithms=["HS256"])
+
+
+@app.get("/go")
+def go():
+    return RedirectResponse("/orders")
+""")
+    write(r, "webapp/app.py", """import os
+
+from flask import Flask, render_template, send_from_directory
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+app = Flask(__name__)
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
+emails = Environment(loader=FileSystemLoader("templates"), autoescape=select_autoescape())
+
+
+@app.route("/file/<name>")
+def file(name):
+    return send_from_directory("/srv/files", name)
+
+
+@app.route("/")
+def index():
+    return render_template("index.html", config={"theme": "light"})
+
+
+if __name__ == "__main__":
+    app.run()
+""")
+    write(r, "webapp/templates/index.html", "<script>const config = {{ config|tojson|safe }};</script>\n")
+    write(r, "Procfile", 'web: uvicorn api.main:app --proxy-headers --forwarded-allow-ips="10.0.0.5"\n')
+    write(r, "tests/test_views.py", "import pickle\n\n\ndef test_calc():\n    assert eval('1 + 1') == 2\n    pickle.loads(pickle.dumps(1))\n")
+
+
+def py_flask():
+    """A small Flask app with no security headers and no rate limiting (two Low findings)."""
+    r = BASE / "py-flask"
+    write(r, "requirements.txt", "flask==3.1.3\n")
+    write(r, "app.py", """import os
+
+from flask import Flask, render_template
+
+app = Flask(__name__)
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+""")
+
+
 if __name__ == "__main__":
     if BASE.exists():
         remove_tree(BASE)
@@ -1061,4 +1420,7 @@ if __name__ == "__main__":
     audit_fake()
     node_vuln()
     node_clean()
+    py_vuln()
+    py_clean()
+    py_flask()
     print("Fixtures ready in", BASE)

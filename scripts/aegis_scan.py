@@ -50,13 +50,15 @@ LARAVEL_SKIP_PREFIXES = (
 SCAN_SUFFIXES = (
     ".php", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte",
     ".astro", ".html", ".htm", ".twig", ".sql", ".yml", ".yaml", ".json", ".conf",
-    ".ini", ".toml", ".py", ".rb", ".go", ".sh", ".xml",
+    ".ini", ".toml", ".py", ".rb", ".go", ".sh", ".xml", ".jinja", ".jinja2", ".j2",
 )
-SCAN_NAMES = {"dockerfile", ".htaccess", "caddyfile"}
+SCAN_NAMES = {"dockerfile", ".htaccess", "caddyfile", "procfile"}
 LOCK_NAMES = {"package-lock.json", "composer.lock", "yarn.lock", "pnpm-lock.yaml", "bun.lock"}
 MAX_BYTES = 1_500_000
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro")
 PHP_SUFFIXES = (".php",)
+PY_SUFFIXES = (".py",)
+PY_TEMPLATE_SUFFIXES = (".html", ".htm", ".jinja", ".jinja2", ".j2", ".djhtml")
 BLADE_SUFFIXES = (".blade.php",)
 DB_PORTS = {"3306", "5432", "6379", "27017", "9200", "1433", "5984", "11211"}
 
@@ -265,6 +267,106 @@ def multer_check(m, text, info):
     return "skip" if re.search(r"\blimits\s*:", call_args(text, m.end() - 1)) else None
 
 
+# Python (Django, FastAPI, Flask) checks. Facts checked on 2026-12-24 against docs.djangoproject.com,
+# fastapi.tiangolo.com, flask.palletsprojects.com, docs.python.org, and the projects' GitHub sources.
+PY_TEST_PATH = r"(^|/)(?:tests?|__tests__)/|(^|/)(?:test_[^/]*|[^/]*_tests?|conftest)\.py$"
+# Settings meant only for a developer's machine (settings/dev.py, local_settings.py, test_settings.py).
+PY_DEV_PATH = (r"(^|/)(?:[^/]*[_.-])?(?:dev|development|local|test|testing|example|sample)(?:[_.-][^/]*)?\.py$"
+               r"|(^|/)(?:dev|local|tests?)/")
+PY_FSTRING_OPEN = re.compile(r"""(?:[rR]?[fF]|[fF][rR])("{3}|'{3}|"|')""")
+PY_FORMATTED_STR = re.compile(r"""(?:"[^"\n]*"|'[^'\n]*')\s*(?:%\s*[\w(\[{]|\.format\s*\(|\+\s*[\w(])""")
+
+
+def py_built_string(arg):
+    """True if a call's first argument is a string built from variables: an f-string with a
+    {value}, or a string followed by %, .format(), or +."""
+    s = arg.lstrip()
+    m = PY_FSTRING_OPEN.match(s)
+    if m:
+        quote = m.group(1)
+        end = s.find(quote, m.end())
+        body = s[m.end(): end if end != -1 else m.end() + 500]
+        return bool(re.search(r"(?<!\{)\{(?!\{)", body))
+    return bool(PY_FORMATTED_STR.match(s))
+
+
+def py_sql_check(m, text, info):
+    return None if py_built_string(call_args(text, m.end() - 1)) else "skip"
+
+
+def py_shell_check(m, text, info):
+    args = call_args(text, m.end() - 1)
+    name = m.group(0)
+    uses_shell = name.startswith("os.") or "getoutput" in name or "getstatusoutput" in name \
+        or re.search(r"\bshell\s*=\s*True", args)
+    return None if uses_shell and py_built_string(args) else "skip"
+
+
+def py_debug_check(m, text, info):
+    if "run" in m.group(0):
+        args = call_args(text, text.index("(", m.start()))
+        if re.search(r"""\bhost\s*=\s*["']0\.0\.0\.0["']""", args):
+            return ("high", "Debugger reachable from the network (debug=True with host 0.0.0.0)",
+                    "The Werkzeug debugger runs any Python code from the browser. Never use debug=True outside your own "
+                    "machine, and never the development server in production.")
+    return None
+
+
+PY_GETTEXT_RX = re.compile(r"^(?:_|gettext|gettext_lazy|ugettext|ugettext_lazy|pgettext|pgettext_lazy)\s*\((.*)\)\s*,?$", re.S)
+
+
+def py_literal_args(args):
+    s = args.strip()
+    g = PY_GETTEXT_RX.match(s)  # a translated fixed string: mark_safe(_("...<strong>...</strong>"))
+    if g:
+        s = g.group(1).strip()
+    return bool(re.fullmatch(r"""(?:[rRbBuU]?("{3}|'{3}|"|')(?:(?!\1).)*\1\s*)+""", s, re.S))
+
+
+def py_mark_safe_check(m, text, info):
+    args = call_args(text, m.end() - 1).strip()
+    if not args or py_literal_args(args) or re.match(r"(?:format_html|escape|conditional_escape|render_to_string)\s*\(", args):
+        return "skip"
+    return None
+
+
+def py_template_safe_check(m, text, info):
+    g = m.group(0)
+    if re.search(r"tojson|json_script", g):
+        return "skip"
+    if "autoescape" in g:
+        # Plain text templates (password reset emails) turn escaping off on purpose.
+        if not re.search(r"<[a-zA-Z!/]", text):
+            return ("low", "Escaping off in a plain text template", "Fine for plain text email. Keep HTML out of this template.")
+        return None
+    if re.search(r"\{\{\s*[\w.]*html\s*\||\|\s*(?:striptags|escape|force_escape)\b[^}]*\|\s*safe\b|help_text\s*\|", g):
+        return ("low", "Template prints probably-safe HTML without escaping",
+                "The name or filters suggest HTML built or cleaned on the server. Check where it comes from: if users or "
+                "admins can write it, clean it with nh3 or bleach before it is stored.")
+    return None
+
+
+def py_jinja_check(m, text, info):
+    if "jinja2" not in text:
+        return "skip"
+    args = call_args(text, m.end() - 1)
+    if re.search(r"\bautoescape\s*=\s*False\b", args):
+        return ("medium", "Jinja autoescaping turned off", "Use autoescape=select_autoescape() so HTML templates escape values.")
+    if re.search(r"\bautoescape\s*=", args):
+        return "skip"
+    return None
+
+
+def py_fields_all_check(m, text, info):
+    return None if re.search(r"ModelForm|Serializer\b|ModelSerializer|forms\.Form", text) else "skip"
+
+
+def py_tar_check(m, text, info):
+    if "tarfile" not in text:
+        return "skip"
+    return "skip" if re.search(r"\bfilter\s*=", call_args(text, m.end() - 1)) else None
+
+
 SQL_RAW = (r"(?:DB::(?:raw|statement|select|selectOne|insert|update|delete|unprepared)"
            r"|(?:->|::)(?:whereRaw|orWhereRaw|havingRaw|orHavingRaw|orderByRaw|selectRaw|groupByRaw|fromRaw))")
 
@@ -422,6 +524,87 @@ RULES = [
          r"\bmulter\s*\(",
          "Set limits (fileSize, files, fields): multer has no file size or count limit by default. Add multer only to "
          "the routes that take uploads, never app.use().", suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=multer_check),
+    # Python: Django, FastAPI, Flask (references/stack-python.md)
+    Rule("py.sql-interp", "high", "SQL built from a string with a variable",
+         r"(?:\.(?:execute|executemany|executescript|raw|extra)|(?<![\w.])(?:text|RawSQL))\s*\(",
+         "Pass values as parameters: cursor.execute('... WHERE id = %s', [id]), Model.objects.raw('... = %s', [x]), "
+         "text('... = :id') with {'id': id}. Never an f-string, %, .format(), or +. Map column names through an allowlist.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH, check=py_sql_check),
+    Rule("py.shell-interp", "high", "Shell command built from a string with a variable",
+         r"\bos\.(?:system|popen)\s*\(|\bsubprocess\.(?:run|call|Popen|check_output|check_call|getoutput|getstatusoutput)\s*\(",
+         "Pass an argument list without a shell: subprocess.run(['convert', path, 'out.png'], check=True).",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH, check=py_shell_check),
+    Rule("py.eval", "high", "eval() or exec() runs a string as code", r"(?<![\w.])(?:eval|exec)\s*\(",
+         "Remove it. For data use json.loads() or ast.literal_eval().", suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
+    Rule("py.mass-assign", "high", "Model fields set from the whole request",
+         r"\*\*\s*(?:await\s+)?request\.(?:POST|GET|data|json|form|args|values|get_json\s*\()",
+         "Validate with a form, serializer, or Pydantic model that lists the allowed fields, then pass only those.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
+    Rule("py.secret-key-literal", "high", "Secret key written in the code",
+         r"""\bsecret_key\s*=\s*["'][^"'\n]+["']|\[\s*["']SECRET_KEY["']\s*\]\s*=\s*["'][^"'\n]+["']""",
+         "Read it from the environment (os.environ['SECRET_KEY']) and rotate it. Django's startproject key starts with "
+         "django-insecure-: replace it before going live. Django supports SECRET_KEY_FALLBACKS for rotation.",
+         suffixes=PY_SUFFIXES, flags=re.I, skip_path=PY_DEV_PATH + "|" + PY_TEST_PATH),
+    Rule("py.tls-off", "high", "TLS certificate verification turned off",
+         r"\bverify\s*=\s*False\b|\bssl\._create_unverified_context\s*\(|\bverify_mode\s*=\s*ssl\.CERT_NONE",
+         "Remove verify=False. It makes the connection open to man-in-the-middle attacks. Point verify at a CA bundle "
+         "if the server uses a private certificate.", suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
+    Rule("py.jwt-unverified", "high", "JWT accepted without checking its signature",
+         r"""["']verify_signature["']\s*:\s*False|\balgorithms\s*=\s*\[[^\]]*["']none["']""",
+         "Verify every token: jwt.decode(token, key, algorithms=['HS256']).", suffixes=PY_SUFFIXES, flags=re.I,
+         skip_path=PY_TEST_PATH),
+    Rule("py.weak-hash", "high", "Password hashed with MD5 or SHA-1", r"\bhashlib\.(?:md5|sha1)\s*\(",
+         "Use the framework's hasher (Django's make_password, pwdlib with Argon2 in FastAPI, werkzeug.security in Flask).",
+         suffixes=PY_SUFFIXES, require=r"(?i:passw)", skip_path=PY_TEST_PATH),
+    Rule("py.debug-on", "medium", "Debug mode switched on in code",
+         r"^\s*DEBUG\s*=\s*True\b|\.run\s*\([^)\n]*\bdebug\s*=\s*True|\bapp\.debug\s*=\s*True|\[\s*[\"']DEBUG[\"']\s*\]\s*=\s*True",
+         "Read it from the environment and keep it off in production. Django's debug page leaks source code, settings, "
+         "and local variables; Flask's debugger runs any code from the browser.",
+         suffixes=PY_SUFFIXES, flags=re.M, skip_path=PY_DEV_PATH + "|" + PY_TEST_PATH, check=py_debug_check),
+    Rule("py.allowed-hosts-any", "medium", "ALLOWED_HOSTS accepts any host", r"""\bALLOWED_HOSTS\s*=\s*\[[^\]]*["']\*["']""",
+         "List your real domains. With a wildcard you must validate the Host header yourself, or password reset links "
+         "and absolute URLs can point to an attacker's host.", suffixes=PY_SUFFIXES, skip_path=PY_DEV_PATH + "|" + PY_TEST_PATH),
+    Rule("py.unsafe-deserialize", "medium", "Loading data that can run code (pickle or unsafe YAML)",
+         r"\b(?:pickle|cPickle|_pickle|dill|jsonpickle)\.(?:loads?|Unpickler|decode)\s*\(|\bshelve\.open\s*\(|\byaml\.unsafe_load(?:_all)?\s*\("
+         r"|\byaml\.load(?:_all)?\s*\([^)\n]*Loader\s*=\s*(?:yaml\.)?C?(?:Unsafe)?Loader\b",
+         "Never load pickle from users, uploads, cookies, or caches others can write. Use JSON, and yaml.safe_load() for YAML.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
+    Rule("py.mark-safe", "medium", "Value marked safe skips HTML escaping",
+         r"\b(?:mark_safe|Markup|SafeString)\s*\(",
+         "Let the template escape it. To build HTML with values, use format_html() (Django) or Markup.format() (Jinja).",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH, check=py_mark_safe_check),
+    Rule("py.template-safe", "medium", "Template prints a value without escaping",
+         r"\{\{[^}]*\|\s*safe\b[^}]*\}\}|\{%-?\s*autoescape\s+(?:off|false)\b",
+         "Remove |safe and autoescape off. If HTML is truly needed, clean it first (nh3 or bleach) on the server.",
+         suffixes=PY_TEMPLATE_SUFFIXES, skip_path=PY_TEST_PATH, check=py_template_safe_check),
+    Rule("py.proxy-trust-all", "medium", "Every proxy is trusted (forwarded allow IPs *)",
+         r"""--forwarded-allow-ips(?:\s+|=)["']?\*|\bforwarded_allow_ips\s*=\s*["']\*|FORWARDED_ALLOW_IPS\s*[=:]\s*["']?\*""",
+         "Trust only your proxy's address. With *, any client can set X-Forwarded-For and X-Forwarded-Proto, which "
+         "skips IP rate limits and fakes HTTPS.", skip_path=PY_TEST_PATH),
+    Rule("py.send-file-user-path", "medium", "File path built from the request (path traversal)",
+         r"\b(?:send_file|FileResponse|open)\s*\((?=[^\n]*\brequest\.(?:args|form|values|GET|POST|query_params|path_params)\b)",
+         "Use send_from_directory(folder, name) in Flask, or map the value to an allowlist of file names.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
+    Rule("py.open-redirect", "medium", "Redirect to an address from the request (open redirect)",
+         r"\b(?:redirect|HttpResponseRedirect|RedirectResponse)\s*\(\s*(?:url\s*=\s*)?request\.(?:args|GET|POST|form|values|query_params)\b",
+         "Redirect only to relative paths or an allowlist. Django has url_has_allowed_host_and_scheme() for next= values.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
+    Rule("py.fields-all", "medium", "Form or serializer accepts every model field", r"""\bfields\s*=\s*["']__all__["']""",
+         "List the fields users may edit. Django warns that __all__ can expose fields added later, and let users change "
+         "which object is updated.", suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH, check=py_fields_all_check),
+    Rule("py.tarfile-extract", "medium", "Archive extracted without a filter (path traversal)", r"\.extractall\s*\(",
+         "Pass filter='data' (the default only from Python 3.14). On 3.13 and older the default trusts every path and link.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH, check=py_tar_check),
+    Rule("py.weak-random", "medium", "random used for a secret", r"\brandom\.(?:random|randint|randrange|choice|choices|getrandbits|sample)\s*\(",
+         "Use the secrets module (secrets.token_urlsafe(), secrets.randbelow()). random is not safe for security.",
+         suffixes=PY_SUFFIXES, require=r"(?i:token|secret|passw|otp|\bpin\b|salt|nonce|reset|verif|api_?key|session)", skip_path=PY_TEST_PATH),
+    Rule("py.jinja-autoescape", "low", "Jinja Environment without autoescape",
+         r"\b(?:jinja2\.)?Environment\s*\(",
+         "Jinja escapes nothing by default when you create the Environment yourself. Use autoescape=select_autoescape() "
+         "for HTML (plain text emails don't need it).", suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH, check=py_jinja_check),
+    Rule("py.csrf-exempt", "low", "View exempt from CSRF protection", r"@csrf_exempt\b",
+         "Fine for a webhook that checks a signature. Anything a logged-in browser calls needs the CSRF check.",
+         suffixes=PY_SUFFIXES, skip_path=PY_TEST_PATH),
     # Headers set in code or server config
     Rule("csp.unsafe-inline", "medium", "CSP allows inline scripts ('unsafe-inline' in script-src)",
          r"script-src\b[^;\n\"`]*'unsafe-inline'",
@@ -692,11 +875,60 @@ def detect_stack(root, rep):
             rep.stack.append("NestJS " + ver("@nestjs/core"))
         if not info["next"] and not deps.get("react") and deps and not (info.get("express") or info.get("nest")):
             rep.stack.append("Node project")
+    detect_python(root, info, rep)
     if (root / "supabase").is_dir():
         info["supabase"] = True
         if not any(s.startswith("Supabase") for s in rep.stack):
             rep.stack.append("Supabase")
     return info
+
+
+PY_DEP_FILES = ("requirements.txt", "requirements-prod.txt", "requirements/base.txt", "requirements/production.txt",
+                "requirements/prod.txt", "pyproject.toml", "Pipfile", "setup.cfg", "setup.py")
+PY_FRAMEWORKS = {"django": "Django", "fastapi": "FastAPI", "flask": "Flask"}
+
+
+def detect_python(root, info, rep):
+    """Django, FastAPI, and Flask from requirements files or pyproject.toml, with the pinned version if any."""
+    text = "\n".join(read_text(root / n) or "" for n in PY_DEP_FILES if (root / n).is_file())
+    info["python"] = bool(text.strip()) or (root / "manage.py").is_file()
+    info["py_dep_file"] = next((n for n in PY_DEP_FILES if (root / n).is_file()), "manage.py")
+    for key, label in PY_FRAMEWORKS.items():
+        m = re.search(r"""(?im)^[\s"']*""" + key + r"""\b\s*(?:\[[^\]\n]*\])?\s*(?:(==|~=|>=|=\s*["']?\^?|<=?)\s*([\d.]+))?""", text)
+        if key == "django" and not m and (root / "manage.py").is_file():
+            info["django"], info["django_version"] = True, None
+            rep.stack.append("Django")
+            continue
+        if m:
+            info[key] = True
+            exact = m.group(2) if m.group(1) and m.group(1).strip().startswith("==") else None
+            if key == "django":
+                info["django_version"] = exact
+            rep.stack.append(label + " " + (m.group(2) or "?"))
+    if info["python"] and not any(info.get(k) for k in PY_FRAMEWORKS):
+        rep.stack.append("Python project")
+
+
+# Django security releases, from djangoproject.com/download and /weblog (checked 2026-12-24).
+# Supported lines and their newest version. Update this table with every Django security release.
+DJANGO_LATEST = {(6, 1): "6.1.4", (6, 0): "6.0.11", (5, 2): "5.2.20"}
+DJANGO_RELEASED = "2 December 2026"
+
+
+def check_django_version(info, rep):
+    v = version_tuple(info.get("django_version") or "")
+    if not v:
+        return
+    latest = DJANGO_LATEST.get(v[:2])
+    if latest is None:
+        if v[:2] < max(DJANGO_LATEST):
+            rep.add("medium", "deps.django-outdated", "Django %d.%d gets no security fixes" % v[:2], info["py_dep_file"], None, None,
+                    "Upgrade to Django 5.2 LTS (security fixes until April 2028) or 6.1. Supported lines as of %s: %s."
+                    % (DJANGO_RELEASED, ", ".join(DJANGO_LATEST.values())))
+    elif v < version_tuple(latest):
+        rep.add("medium", "deps.django-outdated", "Django %s is below the last security release (%s)" % (info["django_version"], latest),
+                info["py_dep_file"], None, None, "Upgrade to %s (released %s). Check djangoproject.com/weblog for newer security releases."
+                % (latest, DJANGO_RELEASED))
 
 
 # Next.js security releases, from nextjs.org/blog and react.dev/blog (checked 2026-12-23).
@@ -742,6 +974,7 @@ def check_next_version(info, rep):
 
 def check_dependencies(root, info, rep):
     check_next_version(info, rep)
+    check_django_version(info, rep)
     if (root / "composer.json").exists() and not (root / "composer.lock").exists():
         rep.add("medium", "deps.no-lock", "composer.json without composer.lock", "composer.json", None, None,
                 "Commit composer.lock so every install gets the exact audited versions.")
@@ -1045,6 +1278,16 @@ def check_cors(rel, text, rep):
             creds = re.search(r"['\"]supports_credentials['\"]\s*=>\s*true", text)
             rep.add("high" if creds else "low", "cors.wildcard", "CORS allows every origin" + (" with credentials" if creds else ""),
                     rel, None, None, "List exact origins in allowed_origins.")
+        return
+    if rel.lower().endswith(".py"):
+        any_origin = re.search(r"""allow_origins\s*=\s*\[\s*["']\*["']|CORS_(?:ALLOW_ALL_ORIGINS|ORIGIN_ALLOW_ALL)\s*=\s*True"""
+                               r"""|\borigins\s*=\s*["']\*["']""", text)
+        creds = re.search(r"allow_credentials\s*=\s*True|CORS_ALLOW_CREDENTIALS\s*=\s*True|supports_credentials\s*=\s*True", text)
+        if any_origin and creds:
+            n = line_of(text, any_origin.start())
+            rep.add("high", "cors.any-credentials", "CORS allows any origin together with credentials", rel, n,
+                    snippet(text.splitlines(), n), "List exact origins (allow_origins, CORS_ALLOWED_ORIGINS); never any "
+                    "origin together with credentials.")
         return
     if not rel.lower().endswith(JS_SUFFIXES):
         return
@@ -1398,6 +1641,45 @@ def check_node(files, info, rep):
             rep.add("low", "nest.body-unvalidated", "Request body is not validated", rel, n, snippet(lines, n),
                     "Validate it: @Body({ schema: createOrderSchema }) with StandardSchemaValidationPipe, or a DTO class "
                     "with class-validator rules and ValidationPipe. Here " + why + ".")
+
+
+DJANGO_DEPLOY_SETTINGS = ("SECURE_HSTS_SECONDS", "SECURE_SSL_REDIRECT", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE")
+PY_HEADERS_RX = re.compile(r"talisman|\bsecure\.|SecurityMiddleware|Strict-Transport-Security|Content-Security-Policy|X-Frame-Options", re.I)
+PY_LIMIT_RX = re.compile(r"ratelimit|rate_limit|limiter|slowapi|django.axes|\baxes\b|throttl", re.I)
+
+
+def check_python(root, files, info, rep):
+    """Project-level Python checks: Django deployment settings, headers, and login rate limits."""
+    if not any(info.get(k) for k in PY_FRAMEWORKS):
+        return
+    code = [(rel, text) for rel, text in files if rel.endswith(".py") and not re.search(PY_TEST_PATH, rel)]
+    deps = "\n".join(read_text(root / n) or "" for n in PY_DEP_FILES if (root / n).is_file())
+    if info.get("django"):
+        settings = [(rel, text) for rel, text in code if re.search(r"(^|/)settings(?:/[^/]+|\w*)\.py$", rel)
+                    and not re.search(PY_DEV_PATH, rel)]
+        if settings:
+            joined = "\n".join(t for _, t in settings)
+            missing = [k for k in DJANGO_DEPLOY_SETTINGS
+                       if not re.search(r"(?m)^\s*" + k + r"\s*=\s*(?!False\b|0\b)\S", joined)]
+            if "MIDDLEWARE" in joined and "SecurityMiddleware" not in joined:
+                missing.insert(0, "django.middleware.security.SecurityMiddleware")
+            if re.search(r"(?im)^\s*djangorestframework\b", deps) and "DEFAULT_PERMISSION_CLASSES" not in joined:
+                rep.add("medium", "py.drf-allow-any", "Django REST Framework allows anyone by default", settings[0][0],
+                        None, None, "DRF's default permission is AllowAny, so every API view without permission_classes is "
+                        "public. Set REST_FRAMEWORK = {'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions."
+                        "IsAuthenticated']} and open single views on purpose.")
+            if missing:
+                rep.add("low", "py.django-deploy-settings", "Django production security settings not set", settings[0][0],
+                        None, None, "Not set in the production settings: " + ", ".join(missing) + ". Set them (from the "
+                        "environment is fine) and run python manage.py check --deploy against the production settings.")
+    elif not any(PY_HEADERS_RX.search(t) for _, t in code):
+        rep.add("low", "py.no-security-headers", "No security headers", info["py_dep_file"], None, None,
+                "Add HSTS, a CSP, X-Content-Type-Options and X-Frame-Options (a small middleware, or Flask-Talisman for "
+                "Flask), and set the session cookie to Secure.")
+    if not PY_LIMIT_RX.search(deps) and not any(PY_LIMIT_RX.search(t) for _, t in code):
+        rep.add("low", "py.no-rate-limit", "No rate limiting found", info["py_dep_file"], None, None,
+                "Limit login, password reset, and OTP attempts (django-axes or django-ratelimit, slowapi for FastAPI, "
+                "Flask-Limiter). Django does not throttle logins by itself. See references/api-abuse.md for numbers.")
 
 
 def check_laravel(files, info, rep):
@@ -1796,6 +2078,7 @@ def main():
     check_sql(sql_files, info, rep)
     check_laravel(files, info, rep)
     check_node(files, info, rep)
+    check_python(root, files, info, rep)
     check_alpine_csp(files, info, rep)
     if args.audit:
         run_audits(root, rep)

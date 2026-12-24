@@ -1,0 +1,216 @@
+{
+  "target": "scan py-vuln",
+  "summary": "13 high, 16 medium, 6 low",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "cors.any-credentials",
+      "file": "mysite/settings.py",
+      "line": 12
+    },
+    {
+      "severity": "high",
+      "rule": "py.debug-on",
+      "file": "webapp/app.py",
+      "line": 15
+    },
+    {
+      "severity": "high",
+      "rule": "py.eval",
+      "file": "shop/views.py",
+      "line": 71
+    },
+    {
+      "severity": "high",
+      "rule": "py.jwt-unverified",
+      "file": "api/main.py",
+      "line": 16
+    },
+    {
+      "severity": "high",
+      "rule": "py.mass-assign",
+      "file": "shop/views.py",
+      "line": 28
+    },
+    {
+      "severity": "high",
+      "rule": "py.secret-key-literal",
+      "file": "mysite/settings.py",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "py.secret-key-literal",
+      "file": "webapp/app.py",
+      "line": 5
+    },
+    {
+      "severity": "high",
+      "rule": "py.shell-interp",
+      "file": "shop/views.py",
+      "line": 47
+    },
+    {
+      "severity": "high",
+      "rule": "py.sql-interp",
+      "file": "api/main.py",
+      "line": 11
+    },
+    {
+      "severity": "high",
+      "rule": "py.sql-interp",
+      "file": "shop/views.py",
+      "line": 21
+    },
+    {
+      "severity": "high",
+      "rule": "py.sql-interp",
+      "file": "shop/views.py",
+      "line": 23
+    },
+    {
+      "severity": "high",
+      "rule": "py.tls-off",
+      "file": "shop/views.py",
+      "line": 75
+    },
+    {
+      "severity": "high",
+      "rule": "py.weak-hash",
+      "file": "shop/views.py",
+      "line": 67
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.django-outdated",
+      "file": "requirements.txt",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "py.allowed-hosts-any",
+      "file": "mysite/settings.py",
+      "line": 6
+    },
+    {
+      "severity": "medium",
+      "rule": "py.debug-on",
+      "file": "mysite/settings.py",
+      "line": 5
+    },
+    {
+      "severity": "medium",
+      "rule": "py.drf-allow-any",
+      "file": "mysite/settings.py",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "py.fields-all",
+      "file": "shop/forms.py",
+      "line": 9
+    },
+    {
+      "severity": "medium",
+      "rule": "py.mark-safe",
+      "file": "shop/views.py",
+      "line": 52
+    },
+    {
+      "severity": "medium",
+      "rule": "py.open-redirect",
+      "file": "api/main.py",
+      "line": 21
+    },
+    {
+      "severity": "medium",
+      "rule": "py.open-redirect",
+      "file": "shop/views.py",
+      "line": 33
+    },
+    {
+      "severity": "medium",
+      "rule": "py.proxy-trust-all",
+      "file": "Procfile",
+      "line": 1
+    },
+    {
+      "severity": "medium",
+      "rule": "py.send-file-user-path",
+      "file": "shop/views.py",
+      "line": 37
+    },
+    {
+      "severity": "medium",
+      "rule": "py.send-file-user-path",
+      "file": "webapp/app.py",
+      "line": 11
+    },
+    {
+      "severity": "medium",
+      "rule": "py.tarfile-extract",
+      "file": "shop/views.py",
+      "line": 80
+    },
+    {
+      "severity": "medium",
+      "rule": "py.template-safe",
+      "file": "shop/templates/shop/order.html",
+      "line": 2
+    },
+    {
+      "severity": "medium",
+      "rule": "py.unsafe-deserialize",
+      "file": "shop/views.py",
+      "line": 56
+    },
+    {
+      "severity": "medium",
+      "rule": "py.unsafe-deserialize",
+      "file": "shop/views.py",
+      "line": 57
+    },
+    {
+      "severity": "medium",
+      "rule": "py.weak-random",
+      "file": "shop/views.py",
+      "line": 62
+    },
+    {
+      "severity": "low",
+      "rule": "py.csrf-exempt",
+      "file": "shop/views.py",
+      "line": 41
+    },
+    {
+      "severity": "low",
+      "rule": "py.django-deploy-settings",
+      "file": "mysite/settings.py",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "py.jinja-autoescape",
+      "file": "webapp/app.py",
+      "line": 6
+    },
+    {
+      "severity": "low",
+      "rule": "py.no-rate-limit",
+      "file": "requirements.txt",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "py.template-safe",
+      "file": "shop/templates/registration/password_reset_email.txt.html",
+      "line": 1
+    },
+    {
+      "severity": "low",
+      "rule": "py.template-safe",
+      "file": "shop/templates/shop/post.html",
+      "line": 1
+    }
+  ]
+}
