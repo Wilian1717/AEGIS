@@ -8,6 +8,7 @@ Going public (v3.0).
 
 - New logo: a round Greek shield with a lambda, black on white. Plugin icon at `.claude-plugin/icon.png` (1024 px); `claude plugin validate` no longer warns about a missing icon.
 - README revamp: a banner (`.github/banner.png`, "Defense built in, not bolted on."), badges, a navigation row, "Why Aegis" with how it works, a "Proof" table with the test results, a coverage table, and a one-line changelog per version. Then a second pass: a feature table, the defense levels as one short card each (who needs it, what it stops, what it adds), and an example Security notes report.
+- OWASP Top 10:2025 map: `references/levels.md` tags each category with the guides and scan rules that cover it (audits can label findings with it), and the README has a plain-words version. The scan checks A01, A02, A03, A05, and A08 well; A06 and A09 rely on guides and questions for the owner.
 
 ## v2.6 (2026-12-24)
 

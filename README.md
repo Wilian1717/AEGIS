@@ -110,6 +110,23 @@ Aegis sizes the defenses to what your site holds, not how big it is. Each level 
 
 Other stacks still get the core rules and topic guides.
 
+### OWASP Top 10:2025
+
+The [OWASP Top 10](https://owasp.org/Top10/) is the best-known list of the most common web security risks. Aegis covers all ten. The scanner catches five of them well because they show up as patterns in code. The rest depend on design and setup, so Aegis covers them with guides, checklists, and questions for you.
+
+| Risk | How Aegis covers it |
+|---|---|
+| A01 Broken Access Control | Permission checks on every record; scan rules for missing checks in Laravel, Next.js, WordPress, Supabase, and Firebase |
+| A02 Security Misconfiguration | Safe settings and headers; scan rules for debug mode and public secrets; the live probe |
+| A03 Software Supply Chain Failures | Dependency audits and version checks for Next.js, Django, WordPress, Rails, and .NET |
+| A04 Cryptographic Failures | Modern password storage, no TLS shortcuts, secrets kept out of code and browsers |
+| A05 Injection | Scan rules for SQL, shell commands, and unescaped output in all 13 stacks |
+| A06 Insecure Design | Threat modeling, prices set on the server, the five defense levels |
+| A07 Authentication Failures | Login limits, safe sessions, and ready-made login and reset recipes |
+| A08 Software or Data Integrity Failures | Payment webhook signature checks and unsafe deserialization rules |
+| A09 Security Logging and Alerting Failures | What to log and alert on, an incident plan, and breach notice templates |
+| A10 Mishandling of Exceptional Conditions | Fail safely with generic errors; scan rules for leaked stack traces |
+
 ## Install
 
 Requirements: [Claude Code](https://code.claude.com/docs) (terminal or the VS Code extension), and Python 3.8 or newer for the scan scripts. `composer` and `npm` are optional, for dependency audits.
@@ -238,7 +255,7 @@ Aegis loads only what a task needs:
 |---|---|---|
 | Name and description | Always | 256 tokens |
 | SKILL.md | When a task touches security | 4,500 tokens |
-| Each guide | Only the ones the task needs | 550 to 3,000 tokens |
+| Each guide | Only the ones the task needs | 550 to 3,300 tokens |
 | Each feature recipe | Only the one being built | 900 to 3,200 tokens |
 | Scan scripts | Run, never read | 0 tokens |
 

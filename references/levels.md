@@ -2,7 +2,7 @@
 
 Each level includes every item of the levels below it. For new work, apply the items that the change touches. For a full audit, walk the whole list for the site's level and end with the audit scorecard at the end of this file. Each item names the reference that explains how.
 
-Contents: choosing a level, Level 1 Hoplite, Level 2 Phalanx, Level 3 Spartan, Level 4 Titan, Level 5 Olympus, add-ons, audit scorecard.
+Contents: choosing a level, Level 1 Hoplite, Level 2 Phalanx, Level 3 Spartan, Level 4 Titan, Level 5 Olympus, add-ons, OWASP Top 10:2025 map, audit scorecard.
 
 ## Choosing a level
 
@@ -93,6 +93,23 @@ At Level 5, most items are organizational and need budget and people, not just c
 
 - AI features (chatbots, AI search, agents that call tools, AI-generated content): `ai-llm-security.md`
 - On-site and LAN servers (POS, kiosks, office tools, PWAs on shop WiFi): `self-hosted-lan.md`
+
+## OWASP Top 10:2025 map
+
+When the owner asks about OWASP, or an audit report needs a standard to point to, tag each finding and scorecard row with its category from this table. A category the scan can't check (design, logging) still needs an answer: look at the code and ask the owner.
+
+| OWASP 2025 | Where Aegis covers it | Scan rules that catch it |
+|---|---|---|
+| A01 Broken Access Control | `references/access-control.md`, core rules 2 and 3 | `laravel.idor`, `laravel.admin-routes-no-auth`, `next.action-no-auth`, `wp.rest-no-permission`, `wp.is-admin-auth`, `sql.no-rls`, `sql.policy-true-*`, `firebase.rules-*`, open redirects |
+| A02 Security Misconfiguration | `references/config-deploy.md`, `references/browser-defenses.md` | `env.debug-prod`, `py.debug-on`, `wp.debug-on`, `php.debug-config`, CORS, CSP, headers, Docker; the probe on live sites |
+| A03 Software Supply Chain Failures | `references/dependencies.md` | `--audit` (composer and npm), `deps.*-outdated` for Next.js, Django, WordPress, Rails, .NET, missing lock files |
+| A04 Cryptographic Failures | `references/auth-sessions.md`, `references/config-deploy.md` | `php.weak-hash`, `py.weak-hash`, `spring.noop-password`, `*.tls-off`, secrets in code, git history, and browser bundles |
+| A05 Injection | `references/injection-xss-ssrf.md` | `*.sql-interp`, `*.sql-concat`, `*.exec-*`, `node.nosql-where`, unescaped output in every stack |
+| A06 Insecure Design | `references/threat-modeling.md`, the levels in this file | Few: design flaws rarely show as a pattern. Use the threat model and server-side prices and totals |
+| A07 Authentication Failures | `references/auth-sessions.md`, the auth recipes | `laravel.login-throttle`, `wp.no-login-limit`, `node.jwt-verify-no-alg`, `supabase.getsession-server`, session cookie and secret rules |
+| A08 Software or Data Integrity Failures | `references/payments-webhooks.md`, `references/api-abuse.md` | `pay.webhook-unverified`, `pay.stripe-skip-verify`, `*.unsafe-deserialize`, `php.unserialize*` |
+| A09 Security Logging and Alerting Failures | `references/logging-monitoring.md`, `assets/incident-response.md` | None: check by reading the code and asking the owner |
+| A10 Mishandling of Exceptional Conditions | Core rule 8, `references/api-abuse.md` | `node.error-stack`, `spring.error-stacktrace`, debug pages that leak stacks |
 
 ## Audit scorecard
 
