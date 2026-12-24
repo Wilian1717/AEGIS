@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <a href="https://github.com/Wilian1717/AEGIS/releases/latest"><img src="https://img.shields.io/badge/version-2.6-black" alt="Version 2.6"></a>
+  <a href="https://github.com/Wilian1717/AEGIS/releases/latest"><img src="https://img.shields.io/badge/version-2.6-blue" alt="Version 2.6"></a>
   <img src="https://img.shields.io/badge/stacks-13-555" alt="13 stacks">
   <img src="https://img.shields.io/badge/OWASP%20Top%2010-2025-555" alt="OWASP Top 10:2025">
   <img src="https://img.shields.io/badge/with%20Aegis-98%25%20vs%2059%25-2ea44f" alt="Tests: 98% with Aegis vs 59% without">
