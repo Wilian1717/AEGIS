@@ -19,10 +19,11 @@
 <p align="center">
   <a href="#why-aegis">Why Aegis</a> ·
   <a href="#proof">Proof</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#use-it">Use it</a> ·
+  <a href="#what-you-get">Features</a> ·
   <a href="#defense-levels">Levels</a> ·
   <a href="#coverage">Coverage</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#use-it">Use it</a> ·
   <a href="#whats-inside">What's inside</a> ·
   <a href="#contributing">Contributing</a>
 </p>
@@ -54,29 +55,47 @@ Every number below comes from tests run with this repo's test kit (`tests/`) bet
 | Scan and probe tests: 17 sample projects with planted bugs or safe look-alikes, plus 2 test sites | 22 tests, all pass on Windows, macOS, and Linux with every push |
 | False alarm checks on real public projects (Laravel, Next.js, Express, Django, WordPress, Rails, Spring, .NET, Go, Firebase, payment samples) | More than 30 projects; every High finding was reviewed and either real or fixed in the scanner |
 
-## What it does
+## What you get
 
-- **Builds features secure by default.** Ask for a login, an upload, a payment, or an admin page, and validation, permission checks, rate limits, and safe settings go in without being asked.
-- **Picks a defense level** from 1 (every website) to 5 (banks and hospitals), based on what the site holds, and says which level it applied.
-- **Audits a project.** A static scan finds risky code and config and reports each problem with the file, the line, and the fix. Every full audit ends with a scorecard of the level's checklist: done, partial, missing, can't check, or not needed.
-- **Fits into CI.** SARIF output puts findings in GitHub's Security tab, and an `.aegisignore` file records accepted risks with a reason and an expiry date.
-- **Checks a live site you own** from the outside: HTTPS, headers, cookies, exposed `.env` or `.git` files, debug pages, secrets in public JavaScript, whether a CDN sits in front, and, for Supabase, how many rows logged-out visitors can read.
-- **Ships ready-made templates:** Nginx config, Laravel middleware, Next.js CSP, Docker Compose, a GitHub Actions security pipeline, access-control tests, backups and an audit log for Laravel, email DNS records, a privacy notice in English and Indonesian, a PP 33/2026 checklist, an incident plan, and breach notices in English and Indonesian.
-- **Reports** every change with a short "Security notes" block: protected, still open, and what to do outside the code.
+| Feature | What it does |
+|---|---|
+| **Secure features by default** | Ask for a login, an upload, a checkout, or an admin page. Validation, permission checks, rate limits, and safe settings go in without you asking. |
+| **Project audits** | A static scan points to each risky line with the file, the line, and the fix, and every full audit ends with a scorecard: done, partial, missing, can't check, or not needed. |
+| **Live site checks** | A polite, read-only probe of a site you own: HTTPS, headers, cookies, exposed `.env` or `.git` files, debug pages, secrets in public JavaScript, CDN, and Supabase rows open to logged-out visitors. |
+| **CI ready** | SARIF output for GitHub's Security tab, and an `.aegisignore` file for accepted risks, each with a reason and an expiry date. |
+| **Templates** | Nginx, Laravel middleware, a Next.js CSP, Docker Compose, a GitHub Actions security pipeline, access-control tests, backups, email DNS records, privacy notices, an incident plan, and breach notices in English and Indonesian. |
+| **Plain reports** | Every change ends with short Security notes: what is protected, what is still open, and what to do outside the code. |
 
 ## Defense levels
 
-Each level keeps everything below it and adds more. Most websites need Level 1 or 2.
+Aegis sizes the defenses to what your site holds, not how big it is. Each level includes everything below it, and most sites need Level 1 or 2. Aegis picks the level for you and says why, or you choose: *"use Aegis level 3"*.
 
-| Level | For | The attacker it stops | Main defenses |
-|---|---|---|---|
-| 1 Hoplite | Every website | Bots that scan the internet for easy targets: open `.env` files, old software, spam forms | HTTPS, safe settings, hidden files, updates, anti-spam, backups |
-| 2 Phalanx | Sites with logins | People who guess passwords, steal logins, or read other users' data by changing an ID | Password storage, login limits, per-record permission checks, safe uploads, CSP |
-| 3 Spartan | Money or personal data | Fraudsters: fake payment messages, changed prices, stolen admin passwords, staff hiding theft | MFA, server-side prices, verified payments, audit log, encryption, alerts |
-| 4 Titan | Software sold to many customers | Attackers who want to hit all your customers at once | Customer isolation, per-customer keys, signed updates, penetration tests |
-| 5 Olympus | Banks, hospitals, government | Skilled, well-funded groups that phish staff and use ransomware | Hardware security keys, hidden admin, 24/7 monitoring, immutable backups, bug bounty |
+### Level 1 · Hoplite
+**Who needs it:** every website, even a one-page brochure.<br>
+**Stops:** bots that scan the internet for easy targets, like open `.env` files, old software, and spam forms.<br>
+**Adds:** HTTPS, safe settings, hidden files, updates, anti-spam, backups.
 
-Two add-ons work at any level: **AI features** (chatbots, AI agents) and **on-site servers** (for example a POS mini PC on a shop's WiFi).
+### Level 2 · Phalanx
+**Who needs it:** any site where people log in.<br>
+**Stops:** password guessing, stolen logins, and reading other people's data by changing an ID in the URL.<br>
+**Adds:** strong password storage, login limits, a permission check on every record, safe uploads, a content security policy.
+
+### Level 3 · Spartan
+**Who needs it:** sites that take money or hold personal data.<br>
+**Stops:** fraud: fake payment messages, changed prices, stolen admin passwords, staff covering their tracks.<br>
+**Adds:** two-factor login, prices set on the server, verified payments, an audit log, encryption, alerts.
+
+### Level 4 · Titan
+**Who needs it:** software you sell to many businesses (SaaS).<br>
+**Stops:** one attack that reaches all your customers at once.<br>
+**Adds:** customer isolation, separate keys per customer, signed updates, penetration tests.
+
+### Level 5 · Olympus
+**Who needs it:** banks, hospitals, and government.<br>
+**Stops:** skilled, well-funded groups that phish staff and use ransomware.<br>
+**Adds:** hardware security keys, a hidden admin, 24/7 monitoring, backups that can't be changed, a bug bounty.
+
+**Add-ons at any level:** AI features (chatbots, AI agents) and on-site servers (for example a POS mini PC on a shop's WiFi).
 
 ## Coverage
 
@@ -136,6 +155,22 @@ Work normally. Aegis turns on by itself when a task touches security. Example pr
 
 You can also call it by name with `/aegis`, choose the level yourself ("use Aegis level 2"), or turn it off for a quick prototype ("skip Aegis", or switch it off in `/skills`).
 
+Every answer that touches security ends with a short report like this one (an example for a login page):
+
+```
+### Security notes (Aegis Level 2 Phalanx)
+Protected:
+- Passwords hashed with the framework's default (app/Models/User.php)
+- Login limited to 5 tries per minute per email and IP (routes/auth.php)
+- Session renewed after login, cookies Secure and HttpOnly (config/session.php)
+Still open:
+- [Medium] No two-factor login for admins -> add it before launch
+Do outside the code:
+- Set APP_DEBUG=false in the production .env
+Next level adds:
+- Two-factor login, an audit log of admin actions, and alerts
+```
+
 ### Run the scripts yourself
 
 ```bash
@@ -194,7 +229,6 @@ aegis/
     ├── security.txt
     └── incident-response.md
 ```
-
 
 ## Token cost
 
