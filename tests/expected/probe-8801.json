@@ -1,6 +1,6 @@
 {
   "target": "probe 8801",
-  "summary": "7 high, 4 medium, 7 low, 4 info",
+  "summary": "8 high, 5 medium, 8 low, 5 info",
   "findings": [
     {
       "severity": "high",
@@ -31,6 +31,10 @@
       "rule": "exposed.telescope"
     },
     {
+      "severity": "high",
+      "rule": "wordpress.debug-log"
+    },
+    {
       "severity": "medium",
       "rule": "cookie.flags"
     },
@@ -45,6 +49,10 @@
     {
       "severity": "medium",
       "rule": "supabase.anon-rows"
+    },
+    {
+      "severity": "medium",
+      "rule": "wordpress.outdated"
     },
     {
       "severity": "low",
@@ -75,6 +83,10 @@
       "rule": "hdr.x-content-type-options"
     },
     {
+      "severity": "low",
+      "rule": "wordpress.users-listed"
+    },
+    {
       "severity": "info",
       "rule": "disclosure.security-txt"
     },
@@ -89,6 +101,10 @@
     {
       "severity": "info",
       "rule": "supabase.table-missing"
+    },
+    {
+      "severity": "info",
+      "rule": "wordpress.xmlrpc"
     }
   ]
 }

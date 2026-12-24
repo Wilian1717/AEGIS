@@ -4,6 +4,23 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 ## Unreleased
 
+v3 part 2c: WordPress (sites, plugins, and themes).
+
+### Guides
+- `references/stack-wordpress.md`: validate early and escape late, nonces for intent and `current_user_can()` for permission (and why `is_admin()` is neither), AJAX and admin-post handlers, REST routes and `permission_callback`, cookie nonces and Application Passwords, the public users list, `$wpdb->prepare()` placeholders (`%i` included), escaping functions, uploads, safe redirects, `unserialize` and `extract`, and `wp-config.php` and server hardening (debug log, file editing, salts, secrets, headers, login limits, XML-RPC). Facts checked on 2026-12-24 against wordpress.org, developer.wordpress.org, and the WordPress source.
+- SKILL.md's reference map lists it.
+
+### Scan
+- Detects a WordPress site (`wp-config.php`, `wp-content/`, Bedrock's `roots/wordpress`), or a plugin or theme scanned on its own (the `Plugin Name:` or `Theme Name:` header). WordPress core folders and root files are skipped.
+- 10 new rules. High: `wp.sql-interp` (traces a query variable back through the function, skips `$wpdb->prefix`, `absint()`, and placeholder lists; `esc_sql()` and queries marked `phpcs:ignore` are Low), `wp.rest-no-permission`, `wp.login-from-request`, and for any PHP `php.echo-request`, `php.unserialize-request`, `php.extract-request`. Medium: `wp.ajax-unchecked` (handlers that change data with no nonce or capability check; nonce without capability is Low), `wp.is-admin-auth`, `wp.open-redirect`, `wp.raw-upload`.
+- Project checks for sites: `wp.config-committed` (High), `wp.debug-on` and `deps.wordpress-outdated` (Medium, from `WP_LATEST`, checked 2026-12-24), `wp.salts-placeholder`, `wp.file-edit-on`, `wp.no-security-headers`, `wp.no-login-limit` (Low).
+- `php.unserialize` no longer flags a method named `unserialize`, test files, or `allowed_classes => false` (a class list is Low). `php.weak-random` no longer fires when the keyword comes from `wp_generate_password()` on the same line.
+- New test projects `wp-vuln` (13 High, 9 Medium, 8 Low) and `wp-clean` (0 findings). The other scan baselines didn't change.
+- False alarm check on WordPress core, two-factor, wordpress-importer, action-scheduler, Ultimate Member, and the `_s` theme (lessons 57 to 59).
+
+### Probe
+- When the home page shows WordPress: an old version in the generator tag (Medium), a downloadable `wp-content/debug.log` (High), the REST users list (Low), and XML-RPC (Info). 3 more GET requests, only on WordPress sites. The misconfigured test site now gives 8 High, 5 Medium, 8 Low, 5 Info.
+
 v3 part 2b: Python (Django, Django REST Framework, FastAPI, Flask).
 
 ### Guides

@@ -41,7 +41,8 @@ class Vuln(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p == "/":
-            self.send(200, "<html><body>Shop<script src=\"/build/app.js\"></script></body></html>",
+            self.send(200, "<html><head><meta name=\"generator\" content=\"WordPress 7.1.4\"></head>"
+                      "<body>Shop<script src=\"/build/app.js\"></script></body></html>",
                       extra=[("Set-Cookie", "laravel_session=abc; path=/"), ("Set-Cookie", "XSRF-TOKEN=xyz; path=/")])
         elif p == "/build/app.js":
             self.send(200, "const k='" + SERVICE_JWT + "';\n//# sourceMappingURL=app.js.map\n", "application/javascript")
@@ -53,6 +54,13 @@ class Vuln(BaseHTTPRequestHandler):
             self.send(200, "ref: refs/heads/main\n", "text/plain")
         elif p == "/telescope":
             self.send(200, "<html><title>Laravel Telescope</title></html>")
+        elif p == "/wp-content/debug.log":
+            self.send(200, "[01-Dec-2026 10:00:00 UTC] PHP Warning:  Undefined array key \"email\" in /var/www/shop.php\n",
+                      "text/plain")
+        elif p == "/wp-json/wp/v2/users":
+            self.send(200, '[{"id":1,"name":"Shop Admin","slug":"shopadmin"}]', "application/json")
+        elif p == "/xmlrpc.php":
+            self.send(405, "XML-RPC server accepts POST requests only.", "text/plain")
         elif p == "/_ignition/health-check":
             self.send(200, '{"can_execute_commands":true}', "application/json")
         else:

@@ -24,6 +24,7 @@ Hidden findings don't count for --fail-on. After the date they count again.
 """
 
 import argparse
+import bisect
 import base64
 import datetime
 import fnmatch
@@ -367,6 +368,294 @@ def py_tar_check(m, text, info):
     return "skip" if re.search(r"\bfilter\s*=", call_args(text, m.end() - 1)) else None
 
 
+# WordPress (facts checked 2026-12-24 in the WordPress handbooks and the WordPress/WordPress source)
+REQUEST_VAR = r"\$_(?:GET|POST|REQUEST|COOKIE)\b"
+PHP_PASS_THROUGH = {"wp_unslash", "stripslashes", "stripslashes_deep", "trim", "urldecode", "rawurldecode", "strval",
+                    "base64_decode", "html_entity_decode", "sprintf", "vsprintf", "implode", "join", "strtolower",
+                    "strtoupper", "ucfirst", "ucwords", "substr", "nl2br", "str_replace", "wp_kses_stripslashes"}
+PHP_OUTPUT_CALLS = {"printf", "vprintf", "print_r", "var_dump", "die", "exit", "wp_die", "_e"}
+WP_SQL_SAFE_CALLS = {"absint", "intval", "floatval", "count", "esc_like", "sanitize_sql_orderby", "sanitize_key"}
+WP_WRITE_RX = re.compile(
+    r"\$wpdb\s*->\s*(?:insert|update|delete|replace|query)\s*\(|\b(?:update_option|add_option|delete_option|update_site_option"
+    r"|update_post_meta|add_post_meta|delete_post_meta|update_user_meta|add_user_meta|delete_user_meta|wp_insert_post"
+    r"|wp_update_post|wp_delete_post|wp_trash_post|wp_insert_user|wp_update_user|wp_delete_user|wp_set_password|set_role"
+    r"|add_role|add_cap|wp_set_object_terms|wp_insert_term|wp_delete_attachment|move_uploaded_file|wp_handle_upload"
+    r"|media_handle_upload|file_put_contents|unlink|wp_mail|switch_theme|activate_plugin)\s*\(")
+WP_NONCE_RX = re.compile(r"\b(?:check_ajax_referer|wp_verify_nonce|check_admin_referer)\s*\(")
+IS_ADMIN_DENY_RX = re.compile(r"if\s*\(\s*!\s*is_admin\s*\(\s*\)\s*\)\s*\{?\s*(?:wp_die|die|exit|wp_send_json_error"
+                              r"|status_header\s*\(\s*403)\b")
+WP_CAP_RX = re.compile(r"\b(?:current_user_can|user_can|current_user_can_for_site)\s*\(")
+
+
+def php_strip_single(s):
+    """Blank single-quoted PHP strings that hold a $ (variables there are plain text, not values).
+    Double-quoted strings are kept whole, quotes inside them included."""
+    out, i = [], 0
+    while i < len(s):
+        c = s[i]
+        if c in "'\"":
+            j = i + 1
+            while j < len(s) and s[j] != c:
+                j += 2 if s[j] == "\\" else 1
+            out.append(s[i:j + 1] if c == '"' or "$" not in s[i:j + 1] else "''")
+            i = j + 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def php_split_args(args):
+    """Split call arguments at top-level commas (outside strings, (), and [])."""
+    parts, depth, cur, i = [], 0, 0, 0
+    while i < len(args):
+        c = args[i]
+        if c in "'\"":
+            j = i + 1
+            while j < len(args) and args[j] != c:
+                j += 2 if args[j] == "\\" else 1
+            i = j
+        elif c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append(args[cur:i])
+            cur = i + 1
+        i += 1
+    parts.append(args[cur:])
+    return [p.strip() for p in parts]
+
+
+def php_wrappers(text, start, pos):
+    """Names of the calls around pos, innermost first, looking back no further than start."""
+    names, depth = [], 0
+    for i in range(pos - 1, start - 1, -1):
+        c = text[i]
+        if c == ")":
+            depth += 1
+        elif c == "(":
+            if depth:
+                depth -= 1
+            else:
+                m = re.search(r"([A-Za-z_]\w*)\s*$", text[max(start, i - 60):i])
+                names.append(m.group(1) if m else "")
+    return names
+
+
+def php_marks(text):
+    """php_code_marks for this text, cached for the file being scanned."""
+    if _PHP_MARKS.get("text") is not text:
+        marks, pairs = php_code_marks(text)
+        _PHP_MARKS.update(text=text, marks=marks, pairs=pairs)
+    return _PHP_MARKS["marks"], _PHP_MARKS["pairs"]
+
+
+_PHP_MARKS = {}
+
+
+def php_statement_start(text, pos):
+    """Where the PHP statement holding pos begins. Only the current PHP block is parsed, because the
+    HTML around it in a template can hold apostrophes that look like strings. Returns pos in HTML."""
+    i, tag = max((text.rfind(t, 0, pos), t) for t in ("<?php", "<?=", "?>"))
+    if i != -1 and tag == "?>":
+        return pos
+    start = 0 if i == -1 else i + (0 if tag == "<?=" else len(tag))
+    marks = php_code_marks(text[start:pos])[0]
+    return start + marks[-1] + 1 if marks else start
+
+
+def first_real_wrapper(names):
+    return next((n for n in names if n not in PHP_PASS_THROUGH), None)
+
+
+def echo_request_check(m, text, info):
+    """$_GET and friends inside echo, print, or <?= with no escaping function around them."""
+    start = php_statement_start(text, m.start())
+    head = text[start:m.start()].lstrip()
+    if not re.match(r"(?:<\?=|echo\b|print\b|(?:printf|vprintf|wp_die|die|exit|_e)\s*\()", head):
+        return "skip"
+    if re.search(r"\(\s*(?:int|integer|float|bool)\s*\)\s*$|(?:[=!]==?|<=?|>=?|&&|\|\|)\s*$", head):
+        return "skip"
+    wrapper = first_real_wrapper(php_wrappers(text, start, m.start()))
+    if wrapper and wrapper not in PHP_OUTPUT_CALLS:
+        return "skip"
+    close = text.find("]", m.end())
+    if close != -1 and re.match(r"\s*(?:[=!]==?|<=?|>=?|&&|\|\|)", text[close + 1:close + 8]):
+        return "skip"
+    return None
+
+
+WP_BUILDER_CALL_RX = re.compile(r"(?:\$this\s*->\s*|self::|static::|\$\w+\s*->\s*|[A-Z]\w*::)?[A-Za-z_]\w*\s*\((?:[^()]|\([^()]*\))*\)")
+WP_TERNARY_TEST_RX = re.compile(r"\(\s*[^()]*?(?:===|!==|==|!=|<=|>=)[^()]*?\)\s*\?")
+WP_REVIEWED_RX = re.compile(r"phpcs:(?:ignore|disable)(?:[^\n]*WordPress\.DB\.PreparedSQL|[ \t]*(?:--|\r?$))", re.M)
+
+
+def wp_assignments(body, name):
+    """Right-hand sides of $name = ... and $name .= ... in body."""
+    return [a.group(1) for a in re.finditer(r"\$" + name + r"\s*\.?=(?![=>])\s*([^;]*);", body)]
+
+
+def wp_sql_expr(expr, body="", depth=0):
+    """'high', 'low', or None for the variables in one SQL expression. A plain variable is traced
+    to what was assigned to it earlier in the same function (two levels deep)."""
+    expr = php_strip_single(expr)
+    if re.search(r"\$wpdb\s*->\s*prepare\s*\(", expr):
+        return None
+    expr = WP_TERNARY_TEST_RX.sub("", expr)
+    worst = None
+    for v in re.finditer(r"\$(\w+)((?:\s*->\s*\w+|\s*\[\s*['\"]?\w*['\"]?\s*\])*)", expr):
+        token = v.group(0)
+        if v.group(1) == "wpdb" or re.search(r"table|prefix|placeholder|charset|collate", token, re.I):
+            continue
+        before = expr[:v.start()]
+        if re.search(r"\(\s*(?:int|integer|float)\s*\)\s*$|array_map\s*\(\s*['\"](?:absint|intval)['\"]", before):
+            continue
+        wrapper = first_real_wrapper(php_wrappers(expr, 0, v.start()))
+        if wrapper in WP_SQL_SAFE_CALLS:
+            continue
+        if wrapper == "esc_sql":
+            worst = worst or "low"
+            continue
+        rhs = wp_assignments(body, v.group(1)) if body and depth < 2 and not v.group(2) else []
+        if rhs and not v.group(1).startswith("_"):
+            # A value returned by a builder function or method can't be judged here, so it is left alone.
+            traced = [None if WP_BUILDER_CALL_RX.fullmatch(r.strip()) else wp_sql_expr(r, body, depth + 1) for r in rhs]
+            if "high" not in traced:
+                worst = worst or ("low" if "low" in traced else None)
+                continue
+        return "high"
+    return worst
+
+
+def wp_sql_check(m, text, info):
+    parts = php_split_args(call_args(text, m.end() - 1))
+    query = parts[0] if parts else ""
+    body = text[max(0, m.start() - 4000):m.start()]
+    fn = body.rfind("function ")
+    body = body[fn:] if fn != -1 else body
+    one_var = re.fullmatch(r"\$(\w+)", query)
+    if one_var:
+        rhs = wp_assignments(body, one_var.group(1))
+        if not rhs or all(WP_BUILDER_CALL_RX.fullmatch(r.strip()) for r in rhs):
+            return "skip"
+        query = " . ".join(rhs)
+    verdict = wp_sql_expr(query, body)
+    if verdict is None:
+        return "skip"
+    end = text.find("\n", text.find(";", m.end()))
+    line_start = text.rfind("\n", 0, m.start())
+    here = text[text.rfind("\n", 0, max(line_start, 0)) + 1:end if end != -1 else len(text)]  # this line and the one above
+    disabled = body.rfind("phpcs:disable") > body.rfind("phpcs:enable") and WP_REVIEWED_RX.search(body[body.rfind("phpcs:disable"):])
+    if verdict == "high" and (WP_REVIEWED_RX.search(here) or disabled):
+        return ("low", "SQL with variables, marked as reviewed (phpcs:ignore PreparedSQL)",
+                "Someone marked this query as safe for the WordPress coding standards check. Confirm every variable in it "
+                "is an integer, a placeholder list, or a fixed allowlisted name; anything else needs $wpdb->prepare().")
+    if verdict == "low":
+        return ("low", "SQL built with esc_sql() instead of prepare()",
+                "esc_sql() is safe only inside quotes. Use $wpdb->prepare() with %d, %s, or %i placeholders instead.")
+    return None
+
+
+def wp_rest_check(m, text, info):
+    args = call_args(text, m.end() - 1)
+    if "permission_callback" not in args:
+        parts = php_split_args(args)
+        if len(parts) >= 3 and not re.match(r"(?:array\s*\(|\[)", parts[2]):
+            if "permission_callback" in text:
+                return "skip"
+            return ("low", "REST route options are built elsewhere: check they set permission_callback",
+                    "Every route needs a permission_callback. Without one the route is open to anyone; WordPress "
+                    "only logs a _doing_it_wrong notice (since 5.5).")
+        return None
+    if (re.search(r"permission_callback['\"]\s*=>\s*['\"]__return_true['\"]", args)
+            and re.search(r"WP_REST_Server::(?:CREATABLE|EDITABLE|DELETABLE|ALLMETHODS)|['\"]methods['\"]\s*=>\s*['\"]"
+                          r"[^'\"]*(?:POST|PUT|PATCH|DELETE)", args, re.I)):
+        return ("medium", "Public REST route that changes data (permission_callback is __return_true)",
+                "__return_true is right only for read-only public routes. Check current_user_can() with the capability "
+                "the action needs, and verify the nonce for cookie logins.")
+    return "skip"
+
+
+def php_function_body(text, name):
+    """The body of function `name` in this file, or None."""
+    m = re.search(r"function\s+&?" + re.escape(name) + r"\s*\(", text)
+    if not m:
+        return None
+    pairs = php_marks(text)[1]
+    marks = php_marks(text)[0]
+    k = bisect.bisect_left(marks, m.end())
+    while k < len(marks) and text[marks[k]] != "{":
+        if text[marks[k]] == ";":
+            return None
+        k += 1
+    if k == len(marks):
+        return None
+    brace = marks[k]
+    return text[brace:pairs[brace] + 1] if brace in pairs else None
+
+
+def wp_hook_check(m, text, info):
+    """AJAX and admin-post handlers that change data without a nonce or a capability check."""
+    parts = php_split_args(call_args(text, text.index("(", m.start())))
+    if len(parts) < 2:
+        return "skip"
+    handler = parts[1]
+    if re.match(r"(?:static\s+)?(?:function|fn)\b", handler):
+        body = handler
+    else:
+        names = re.findall(r"['\"]([A-Za-z_]\w*)['\"]", handler)
+        body = php_function_body(text, names[-1]) if names else None
+    if not body or not WP_WRITE_RX.search(body):
+        return "skip"
+    nonce, cap = WP_NONCE_RX.search(body), WP_CAP_RX.search(body)
+    public = "nopriv" in m.group(1)
+    if public:
+        if nonce or cap:
+            return "skip"
+        return ("medium", "Logged-out visitors can change data through this action, with no nonce check",
+                "wp_ajax_nopriv_ and admin_post_nopriv_ handlers run for anyone. Make sure that is intended, verify a "
+                "nonce (check_ajax_referer), validate every field, and rate-limit it.")
+    if not nonce and not cap:
+        return None
+    if not nonce:
+        return ("medium", "Action changes data without a nonce check (CSRF)",
+                "Add check_ajax_referer('my_action') (or check_admin_referer for forms) at the top of the handler, "
+                "so another site can't trigger it in a logged-in admin's browser.")
+    if not cap:
+        if re.search(r"\bis_admin\s*\(", body):
+            if IS_ADMIN_DENY_RX.search(body):
+                return "skip"  # wp.is-admin-auth reports the line itself
+            return ("medium", "is_admin() used as a permission check",
+                    "is_admin() is true for every admin-ajax.php request, even from a subscriber. Check "
+                    "current_user_can('the_capability') instead.")
+        return ("low", "Action has a nonce but no capability check",
+                "A nonce is not a permission check. Any logged-in user (even a subscriber) can call this. Add "
+                "current_user_can() unless every user may do it.")
+    return "skip"
+
+
+def unserialize_check(m, text, info):
+    args = call_args(text, m.end() - 1)
+    if re.search(REQUEST_VAR, args) or re.search(r"function\s+&?$", text[max(0, m.start() - 20):m.start()]):
+        return "skip"
+    if re.search(r"allowed_classes['\"]\s*=>\s*false", args):
+        return "skip"
+    if "allowed_classes" in args:
+        return ("low", "unserialize() limited to a list of classes",
+                "Safer than plain unserialize(), but the listed classes can still be abused if the data is user-controlled. "
+                "Prefer json_decode().")
+    return None
+
+
+def raw_upload_check(m, text, info):
+    if not info.get("wordpress"):
+        return "skip"
+    if re.search(r"wp_check_filetype|wp_handle_upload|media_handle_upload|finfo_|mime_content_type", text):
+        return "skip"
+    return None
+
+
 SQL_RAW = (r"(?:DB::(?:raw|statement|select|selectOne|insert|update|delete|unprepared)"
            r"|(?:->|::)(?:whereRaw|orWhereRaw|havingRaw|orHavingRaw|orderByRaw|selectRaw|groupByRaw|fromRaw))")
 
@@ -394,7 +683,7 @@ RULES = [
          suffixes=PHP_SUFFIXES),
     Rule("php.unserialize", "medium", "unserialize() can run code when input is user-controlled",
          r"(?<![\w>:$])unserialize\s*\(", "Use json_decode() for anything from a request, cookie, cache, or upload.",
-         suffixes=PHP_SUFFIXES),
+         suffixes=PHP_SUFFIXES, check=unserialize_check, skip_path=TESTS_PATH),
     Rule("php.eval", "high", "eval() runs a string as code", r"(?<![\w>:$])eval\s*\(",
          "Remove eval(); restructure the code so no string is ever executed.", suffixes=PHP_SUFFIXES),
     Rule("php.shell", "medium", "Shell command run from PHP",
@@ -424,12 +713,61 @@ RULES = [
          r"(?:\b(?:rand|mt_rand|uniqid|str_shuffle|lcg_value)\s*\(.*(?:token|otp|pin|code|password|secret|reset))"
          r"|(?:(?:token|otp|pin|code|password|secret|reset).*\b(?:rand|mt_rand|uniqid|str_shuffle|lcg_value)\s*\()",
          "Use random_int(), random_bytes(), or Str::random() for tokens, OTPs, and PINs.",
-         suffixes=PHP_SUFFIXES, flags=re.I),
+         suffixes=PHP_SUFFIXES, flags=re.I,
+         # The keyword can come from a strong generator on the same line (uniqid() . wp_generate_password()).
+         exclude=r"wp_generate_password|random_bytes|random_int|Str::random|openssl_random_pseudo_bytes"),
     Rule("php.debug-config", "high", "Debug mode hard-coded on", r"['\"]debug['\"]\s*=>\s*true",
          "Use 'debug' => (bool) env('APP_DEBUG', false).", suffixes=PHP_SUFFIXES, path=r"(^|/)config/app\.php$"),
     Rule("php.session-insecure", "medium", "Session cookie Secure flag hard-coded off",
          r"['\"]secure['\"]\s*=>\s*false", "Use 'secure' => env('SESSION_SECURE_COOKIE') and set it to true in production.",
          suffixes=PHP_SUFFIXES, path=r"(^|/)config/session\.php$"),
+    Rule("php.echo-request", "high", "Request data printed without escaping",
+         REQUEST_VAR + r"\s*\[",
+         "Escape it where it is printed: esc_html() for text, esc_attr() for attributes, esc_url() for links "
+         "(htmlspecialchars() outside WordPress). Better still, validate it first.",
+         suffixes=PHP_SUFFIXES, check=echo_request_check, skip_path=TESTS_PATH),
+    Rule("php.unserialize-request", "high", "Request data passed to unserialize()",
+         r"(?<![\w>:$])(?:maybe_)?unserialize\s*\(\s*(?:(?:" + "|".join(sorted(PHP_PASS_THROUGH)) + r")\s*\(\s*)*" + REQUEST_VAR,
+         "Never unserialize anything a visitor sends: it can build objects that run code (PHP object injection). "
+         "Use json_decode() instead.", suffixes=PHP_SUFFIXES),
+    Rule("php.extract-request", "high", "extract() on request data",
+         r"(?<![\w>:$])extract\s*\(\s*" + REQUEST_VAR,
+         "extract() turns every field a visitor sends into a variable, so they can overwrite yours (including "
+         "permission flags). Read the fields you need one by one.", suffixes=PHP_SUFFIXES),
+    Rule("wp.sql-interp", "high", "SQL built from a string with a variable ($wpdb)",
+         r"\$wpdb\s*->\s*(?:query|get_results|get_var|get_row|get_col|prepare)\s*\(",
+         "Use $wpdb->prepare() with placeholders, unquoted: %d for numbers, %s for strings, %i for table and column "
+         "names (6.2+). Wrap LIKE values in $wpdb->esc_like() and pass the whole '%...%' string as the argument.",
+         suffixes=PHP_SUFFIXES, check=wp_sql_check, skip_path=TESTS_PATH),
+    Rule("wp.rest-no-permission", "high", "REST route without a permission_callback",
+         r"\bregister_rest_route\s*\(",
+         "Add 'permission_callback' => fn() => current_user_can('the_capability'). Without one the route is open to "
+         "anyone; WordPress only logs a _doing_it_wrong notice (since 5.5). Use '__return_true' only for public, "
+         "read-only routes.", suffixes=PHP_SUFFIXES, check=wp_rest_check, skip_path=TESTS_PATH),
+    Rule("wp.ajax-unchecked", "medium", "Action changes data with no nonce or capability check",
+         r"""\badd_action\s*\(\s*['"]((?:wp_ajax|admin_post)_(?:nopriv_)?)[\w-]+['"]""",
+         "At the top of the handler: check_ajax_referer('my_action') (check_admin_referer for admin-post forms), then "
+         "current_user_can('the_capability'). Nonces stop CSRF but are not a permission check.",
+         suffixes=PHP_SUFFIXES, check=wp_hook_check, skip_path=TESTS_PATH),
+    Rule("wp.is-admin-auth", "medium", "is_admin() used as a permission check", IS_ADMIN_DENY_RX.pattern,
+         "is_admin() only says an admin screen or admin-ajax.php is loading, not who the user is; it is true for "
+         "every AJAX request. Use current_user_can('manage_options') or the capability the action needs.",
+         suffixes=PHP_SUFFIXES),
+    Rule("wp.open-redirect", "medium", "Redirect to a URL from the request (wp_redirect)",
+         r"\bwp_redirect\s*\(\s*(?:(?:wp_unslash|esc_url_raw|esc_url|sanitize_text_field|sanitize_url|urldecode|trim)\s*\(\s*)*"
+         r"(?:" + REQUEST_VAR + r"|\$_SERVER\s*\[\s*['\"]HTTP_REFERER)",
+         "Use wp_safe_redirect(), which only allows your own host (add others with the allowed_redirect_hosts filter), "
+         "and call exit; after it.", suffixes=PHP_SUFFIXES),
+    Rule("wp.login-from-request", "high", "Logs a user in by an ID from the request",
+         r"\b(?:wp_set_current_user|wp_set_auth_cookie)\s*\(\s*(?:(?:absint|intval|sanitize_\w+|wp_unslash)\s*\(\s*"
+         r"|\(\s*int\s*\)\s*)*" + REQUEST_VAR,
+         "Anyone can send any user ID, including the admin's. Log users in only after checking their password or a "
+         "single-use, expiring token tied to that user.", suffixes=PHP_SUFFIXES),
+    Rule("wp.raw-upload", "medium", "File upload saved without a type check",
+         r"(?<![\w>:$])move_uploaded_file\s*\(",
+         "Use wp_handle_upload() with a 'mimes' list of the types you accept (it checks the real file type with "
+         "wp_check_filetype_and_ext()), and never allow .php or .phtml.",
+         suffixes=PHP_SUFFIXES, check=raw_upload_check, skip_path=TESTS_PATH),
     Rule("html.alpine-x-html", "medium", "Alpine x-html renders raw HTML", r"\bx-html\s*=",
          "Use x-text, or sanitize with DOMPurify before using x-html.",
          suffixes=(".php", ".html", ".htm", ".js", ".ts", ".vue"), check=xhtml_check),
@@ -775,7 +1113,7 @@ def read_json(path):
         return None
 
 
-def walk(root, is_laravel):
+def walk(root, skip_prefixes=()):
     stack = [root]
     while stack:
         d = stack.pop()
@@ -790,7 +1128,7 @@ def walk(root, is_laravel):
             if p.is_dir():
                 if p.name in SKIP_DIR_NAMES:
                     continue
-                if is_laravel and (rel + "/").startswith(LARAVEL_SKIP_PREFIXES):
+                if skip_prefixes and (rel + "/").startswith(skip_prefixes):
                     continue
                 stack.append(p)
             elif p.is_file():
@@ -876,11 +1214,61 @@ def detect_stack(root, rep):
         if not info["next"] and not deps.get("react") and deps and not (info.get("express") or info.get("nest")):
             rep.stack.append("Node project")
     detect_python(root, info, rep)
+    detect_wordpress(root, info, rep)
     if (root / "supabase").is_dir():
         info["supabase"] = True
         if not any(s.startswith("Supabase") for s in rep.stack):
             rep.stack.append("Supabase")
     return info
+
+
+WP_CORE_SKIP_PREFIXES = ("wp-admin/", "wp-includes/", "wp-content/uploads/", "wp-content/cache/",
+                         "wp-content/upgrade/")
+
+
+def detect_wordpress(root, info, rep):
+    """A WordPress site (wp-config.php, wp-content/), or a plugin or theme scanned on its own."""
+    composer = info.get("composer") or {}
+    req = {**(composer.get("require") or {}), **(composer.get("require-dev") or {})}
+    site = any((root / n).exists() for n in ("wp-config.php", "wp-config-sample.php", "wp-content", "wp-includes"))
+    core_pin = req.get("roots/wordpress") or req.get("johnpbloch/wordpress")
+    kind = None
+    if site or core_pin:
+        kind = "site"
+    elif (composer.get("type") or "").startswith("wordpress-") or any(
+            re.search(r"^[ \t/*#@]*Plugin Name\s*:", (read_text(p) or "")[:8192], re.M) for p in sorted(root.glob("*.php"))):
+        kind = "theme" if composer.get("type") == "wordpress-theme" else "plugin"
+    elif (root / "style.css").is_file() and re.search(r"Theme Name\s*:", (read_text(root / "style.css") or "")[:8192]):
+        kind = "theme"
+    if not kind:
+        return
+    info["wordpress"], info["wp_kind"] = True, kind
+    info["wp_core"] = (root / "wp-includes").is_dir()
+    version = None
+    vfile = read_text(root / "wp-includes" / "version.php") if info["wp_core"] else None
+    m = re.search(r"\$wp_version\s*=\s*['\"]([\w.-]+)['\"]", vfile or "")
+    if m:
+        version = m.group(1)
+    elif core_pin and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", core_pin.strip()):
+        version = core_pin.strip()
+    info["wp_version"] = version
+    rep.stack.append("WordPress " + (version or "?") if kind == "site" else "WordPress " + kind)
+
+
+# WordPress releases, from wordpress.org/download/releases and the WordPress/WordPress tags (checked 2026-12-24).
+# Only the newest series is supported; older ones get security fixes only as a courtesy. Update with every release.
+WP_LATEST = ((7, 2), "7.2", "8 December 2026")
+
+
+def check_wordpress_version(info, rep):
+    v = info.get("wp_version")
+    if not v or not re.match(r"\d+\.\d+", v) or "-" in v:
+        return
+    if tuple(int(x) for x in re.match(r"(\d+)\.(\d+)", v).groups()) < WP_LATEST[0]:
+        rep.add("medium", "deps.wordpress-outdated", "WordPress %s is not the current series" % v, "wp-includes/version.php"
+                if info.get("wp_core") else "composer.json", None, None,
+                "Update to WordPress %s (%s) or later and turn on automatic updates. Only the newest series is officially "
+                "supported; older ones get security fixes only as a courtesy." % (WP_LATEST[1], WP_LATEST[2]))
 
 
 PY_DEP_FILES = ("requirements.txt", "requirements-prod.txt", "requirements/base.txt", "requirements/production.txt",
@@ -975,6 +1363,7 @@ def check_next_version(info, rep):
 def check_dependencies(root, info, rep):
     check_next_version(info, rep)
     check_django_version(info, rep)
+    check_wordpress_version(info, rep)
     if (root / "composer.json").exists() and not (root / "composer.lock").exists():
         rep.add("medium", "deps.no-lock", "composer.json without composer.lock", "composer.json", None, None,
                 "Commit composer.lock so every install gets the exact audited versions.")
@@ -1682,6 +2071,75 @@ def check_python(root, files, info, rep):
                 "Flask-Limiter). Django does not throttle logins by itself. See references/api-abuse.md for numbers.")
 
 
+WP_HEADERS_RX = re.compile(r"Content-Security-Policy|Strict-Transport-Security|X-Content-Type-Options", re.I)
+WP_LOGIN_LIMIT_RX = re.compile(r"limit-login|loginizer|wordfence|wp-fail2ban|all-in-one-wp-security|better-wp-security"
+                               r"|solid-security|wp_login_failed|two-factor|wp-2fa|wp_authenticate_user", re.I)
+
+
+def wp_define(text, name):
+    """The value given to define('NAME', ...), as written, plus its line number."""
+    m = re.search(r"define\s*\(\s*['\"]" + name + r"['\"]\s*,\s*(.+?)\s*\)\s*;", text)
+    return (m.group(1).strip(), line_of(text, m.start())) if m else (None, None)
+
+
+def check_wordpress(root, files, info, rep, tracked):
+    """Project-level WordPress checks: wp-config.php settings, committed secrets, headers, and login limits.
+    A plugin or theme scanned on its own only gets the rules."""
+    if info.get("wp_kind") != "site":
+        return
+    cfg_rel = "wp-config.php"
+    cfg = read_text(root / cfg_rel) if (root / cfg_rel).is_file() else None
+    if cfg:
+        lines = cfg.splitlines()
+        debug, n = wp_define(cfg, "WP_DEBUG")
+        if debug and debug.lower() == "true":
+            why = []
+            display = wp_define(cfg, "WP_DEBUG_DISPLAY")[0]
+            if not display or display.lower() != "false":
+                why.append("errors are shown to visitors (WP_DEBUG_DISPLAY is true unless set to false)")
+            log = wp_define(cfg, "WP_DEBUG_LOG")[0]
+            if log and log.lower() == "true":
+                why.append("the log goes to wp-content/debug.log, which anyone can download unless the server blocks it")
+            rep.add("medium", "wp.debug-on", "Debug mode on in wp-config.php", cfg_rel, n, snippet(lines, n),
+                    "Set WP_DEBUG to false on the live site (WordPress advises against debug tools on live sites)"
+                    + (": " + "; ".join(why) if why else "") + ". If you need a log, write it outside the web root "
+                    "(WP_DEBUG_LOG set to a path) with WP_DEBUG_DISPLAY false.")
+        if "put your unique phrase here" in cfg:
+            n = line_of(cfg, cfg.index("put your unique phrase here"))
+            rep.add("low", "wp.salts-placeholder", "Security keys and salts still hold the sample text", cfg_rel, n,
+                    snippet(lines, n), "Paste fresh values from https://api.wordpress.org/secret-key/1.1/salt/ (or keep "
+                    "them in environment variables). WordPress falls back to random values stored in the database, so "
+                    "anyone who can read the database can forge login cookies.")
+        edit = (wp_define(cfg, "DISALLOW_FILE_EDIT")[0] or "").lower()
+        mods = (wp_define(cfg, "DISALLOW_FILE_MODS")[0] or "").lower()
+        if edit != "true" and mods != "true":
+            rep.add("low", "wp.file-edit-on", "Admins can edit plugin and theme code from the dashboard", cfg_rel, None,
+                    None, "Add define( 'DISALLOW_FILE_EDIT', true ); to wp-config.php, so a stolen admin login can't "
+                    "write PHP from the browser. (DISALLOW_FILE_MODS also blocks installs and updates from the admin.)")
+        if tracked is not None and cfg_rel in tracked:
+            pw = re.search(r"define\s*\(\s*['\"]DB_PASSWORD['\"]\s*,\s*['\"]([^'\"]+)['\"]", cfg)
+            salt = re.search(r"define\s*\(\s*['\"](?:AUTH|SECURE_AUTH|LOGGED_IN|NONCE)_(?:KEY|SALT)['\"]\s*,\s*"
+                             r"['\"](?!put your unique phrase here)[^'\"]{16,}['\"]", cfg)
+            hit = pw or salt
+            if hit:
+                n = line_of(cfg, hit.start())
+                rep.add("high", "wp.config-committed", "wp-config.php with real secrets is in git", cfg_rel, n, None,
+                        "Remove it from git (git rm --cached wp-config.php, then add it to .gitignore), read the "
+                        "secrets from environment variables, change the database password, and generate new salts "
+                        "(every user is logged out). Old commits still hold the old values.")
+    code = [(rel, t) for rel, t in files if rel.lower().endswith((".php", ".htaccess", ".conf")) or rel.endswith(".htaccess")]
+    if not any(WP_HEADERS_RX.search(t) for _, t in code):
+        rep.add("low", "wp.no-security-headers", "No security headers", cfg_rel if cfg else None, None, None,
+                "WordPress sends X-Frame-Options only on the login and admin screens. Add HSTS, a CSP, "
+                "X-Content-Type-Options, and frame-ancestors at the web server (assets/nginx), the CDN, or a send_headers hook.")
+    plugin_dirs = [p.name for d in ("wp-content/plugins", "wp-content/mu-plugins") if (root / d).is_dir()
+                   for p in (root / d).iterdir()]
+    if not any(WP_LOGIN_LIMIT_RX.search(n) for n in plugin_dirs) and not any(WP_LOGIN_LIMIT_RX.search(t) for _, t in code):
+        rep.add("low", "wp.no-login-limit", "No login attempt limit found", cfg_rel if cfg else None, None, None,
+                "WordPress core does not limit failed logins. Add a limit (a login-limit or security plugin, fail2ban, or "
+                "the CDN or WAF) and two-factor login for admins. See references/api-abuse.md for numbers.")
+
+
 def check_laravel(files, info, rep):
     if not info.get("laravel"):
         return
@@ -2027,7 +2485,10 @@ def main():
     tracked = git_tracked(root)
 
     files, sql_files, env_files = [], [], []
-    for p, rel in walk(root, info["laravel"]):
+    skip = (LARAVEL_SKIP_PREFIXES if info["laravel"] else ()) + (WP_CORE_SKIP_PREFIXES if info.get("wp_core") else ())
+    for p, rel in walk(root, skip):
+        if info.get("wp_core") and "/" not in rel and re.fullmatch(r"(?:wp-(?!config\.php)[\w-]+|xmlrpc|index)\.php", rel):
+            continue
         if not wanted(p):
             continue
         text = read_text(p)
@@ -2079,6 +2540,7 @@ def main():
     check_laravel(files, info, rep)
     check_node(files, info, rep)
     check_python(root, files, info, rep)
+    check_wordpress(root, files, info, rep, tracked)
     check_alpine_csp(files, info, rep)
     if args.audit:
         run_audits(root, rep)

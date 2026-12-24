@@ -6,7 +6,9 @@ Read-only and polite: about 40 GET requests, one at a time, with no logins and
 no attack payloads. It checks HTTPS and redirects, the TLS certificate, security
 headers and CSP quality, cookie flags, CORS, debug error pages, exposed files
 (/.env, /.git, logs, backups, dev dashboards), and secrets inside the site's
-public JavaScript files.
+public JavaScript files. When the home page shows WordPress, it also checks the
+WordPress version, wp-content/debug.log, the REST users list, and xmlrpc.php
+(3 more requests, all plain GETs).
 
 It also reports whether a CDN or proxy sits in front. With --supabase-url and
 --anon-key it counts the rows an anonymous visitor can read in each named table:
@@ -436,6 +438,47 @@ def check_exposed(p, base):
               "Publish one so researchers know how to report bugs (assets/security.txt, Level 4).")
 
 
+# WordPress releases, from wordpress.org/download/releases (checked 2026-12-24). Keep in step with WP_LATEST in
+# aegis_scan.py: only the newest series is supported, older ones get security fixes only as a courtesy.
+WP_LATEST = ((7, 2), "7.2", "8 December 2026")
+WP_SIGNS_RX = re.compile(r"/wp-content/|/wp-includes/|/wp-json/|<meta[^>]+generator[^>]+WordPress", re.I)
+
+
+def check_wordpress(p, base, html):
+    """Only for pages that show WordPress. Three plain GETs, no logins, no POSTs."""
+    if not WP_SIGNS_RX.search(html):
+        return
+    gen = re.search(r"<meta[^>]+name=[\"']generator[\"'][^>]+content=[\"']WordPress\s+(\d+)\.(\d+)[\w.-]*", html, re.I)
+    if gen and (int(gen.group(1)), int(gen.group(2))) < WP_LATEST[0]:
+        p.add("medium", "wordpress.outdated", "WordPress %s.%s is not the current series" % gen.groups(),
+              "the generator tag on the home page", "Update to WordPress %s (%s) or later and turn on automatic updates; "
+              "only the newest series is officially supported." % (WP_LATEST[1], WP_LATEST[2]))
+    r = p.get(urllib.parse.urljoin(base, "/wp-content/debug.log"), {"Range": "bytes=0-16383"}, 16384)
+    if r["status"] in (200, 206) and re.search(r"PHP (?:Notice|Warning|Fatal error|Deprecated|Parse error)", text_of(r["body"])):
+        p.add("high", "wordpress.debug-log", "The WordPress debug log is downloadable", "/wp-content/debug.log",
+              "Delete the file, set WP_DEBUG to false (or WP_DEBUG_LOG to a path outside the web root), and block "
+              "*.log at the web server. Logs often hold paths, emails, and tokens.")
+    else:
+        p.ok("wp-content/debug.log is not public")
+    r = p.get(urllib.parse.urljoin(base, "/wp-json/wp/v2/users"), {"Accept": "application/json"})
+    try:
+        users = json.loads(text_of(r["body"])) if r["status"] == 200 else None
+    except ValueError:
+        users = None
+    if isinstance(users, list) and users and isinstance(users[0], dict) and "slug" in users[0]:
+        p.add("low", "wordpress.users-listed", "The REST API lists %d user name%s" % (len(users), "" if len(users) == 1 else "s"),
+              "/wp-json/wp/v2/users", "WordPress shows everyone who has published a post. Each slug comes from the login "
+              "name unless changed, which helps password guessing. Change the slugs (user_nicename), or hide the users "
+              "endpoint from logged-out visitors, and keep a login limit and two-factor login for admins.")
+    else:
+        p.ok("REST users list is not public")
+    r = p.get(urllib.parse.urljoin(base, "/xmlrpc.php"), max_bytes=4096)
+    if r["status"] in (200, 405) and "XML-RPC server accepts POST requests only" in text_of(r["body"]):
+        p.add("info", "wordpress.xmlrpc", "XML-RPC is on (/xmlrpc.php)", "/xmlrpc.php",
+              "If no app needs it (the WordPress mobile app, Jetpack, and some publishing tools do), block /xmlrpc.php at "
+              "the web server. The xmlrpc_enabled filter only turns off the methods that need a login; pingbacks stay on.")
+
+
 def check_scripts(p, base, html):
     host = urllib.parse.urlparse(base).hostname
     srcs = re.findall(r"<script[^>]+src=[\"']([^\"']+)[\"']", html, re.I)
@@ -513,6 +556,7 @@ def run(url, timeout, supabase=None):
         if https and re.search(r"(?:src|href)=[\"']http://", body):
             p.add("low", "mixed-content", "Page loads some resources over plain HTTP", None, "Load everything over https://.")
         check_scripts(p, base, body)
+        check_wordpress(p, base, body)
     if supabase:
         check_supabase(p, *supabase)
     return p, final

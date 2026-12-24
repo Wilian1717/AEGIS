@@ -1,0 +1,186 @@
+{
+  "target": "scan wp-vuln",
+  "summary": "13 high, 9 medium, 8 low",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "php.echo-request",
+      "file": "wp-content/plugins/shop-tools/admin/page.php",
+      "line": 6
+    },
+    {
+      "severity": "high",
+      "rule": "php.echo-request",
+      "file": "wp-content/themes/shopfront/search.php",
+      "line": 3
+    },
+    {
+      "severity": "high",
+      "rule": "php.echo-request",
+      "file": "wp-content/themes/shopfront/search.php",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "php.echo-request",
+      "file": "wp-content/themes/shopfront/search.php",
+      "line": 5
+    },
+    {
+      "severity": "high",
+      "rule": "php.extract-request",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 87
+    },
+    {
+      "severity": "high",
+      "rule": "php.unserialize-request",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 83
+    },
+    {
+      "severity": "high",
+      "rule": "wp.config-committed",
+      "file": "wp-config.php",
+      "line": 4
+    },
+    {
+      "severity": "high",
+      "rule": "wp.login-from-request",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 92
+    },
+    {
+      "severity": "high",
+      "rule": "wp.rest-no-permission",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 30
+    },
+    {
+      "severity": "high",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 10
+    },
+    {
+      "severity": "high",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 16
+    },
+    {
+      "severity": "high",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 21
+    },
+    {
+      "severity": "high",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 44
+    },
+    {
+      "severity": "medium",
+      "rule": "deps.wordpress-outdated",
+      "file": "wp-includes/version.php",
+      "line": 0
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.ajax-unchecked",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 41
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.ajax-unchecked",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 48
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.debug-on",
+      "file": "wp-config.php",
+      "line": 10
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.is-admin-auth",
+      "file": "wp-content/plugins/shop-tools/admin/page.php",
+      "line": 3
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.is-admin-auth",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 62
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.open-redirect",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 78
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.raw-upload",
+      "file": "wp-content/plugins/shop-tools/includes/import.php",
+      "line": 6
+    },
+    {
+      "severity": "medium",
+      "rule": "wp.rest-no-permission",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 34
+    },
+    {
+      "severity": "low",
+      "rule": "wp.ajax-unchecked",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 57
+    },
+    {
+      "severity": "low",
+      "rule": "wp.file-edit-on",
+      "file": "wp-config.php",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "wp.no-login-limit",
+      "file": "wp-config.php",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "wp.no-security-headers",
+      "file": "wp-config.php",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "wp.salts-placeholder",
+      "file": "wp-config.php",
+      "line": 7
+    },
+    {
+      "severity": "low",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/includes/report.php",
+      "line": 5
+    },
+    {
+      "severity": "low",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/includes/report.php",
+      "line": 10
+    },
+    {
+      "severity": "low",
+      "rule": "wp.sql-interp",
+      "file": "wp-content/plugins/shop-tools/shop-tools.php",
+      "line": 26
+    }
+  ]
+}

@@ -1409,6 +1409,375 @@ def index():
 """)
 
 
+WP_CONFIG_TAIL = """
+$table_prefix = 'wp_';
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
+require_once ABSPATH . 'wp-settings.php';
+"""
+
+
+def wp_core(r, version):
+    """Just enough WordPress core to be detected. Core code is skipped by the scan, so its planted bugs must not show."""
+    write(r, "wp-includes/version.php", "<?php\n$wp_version = '%s';\n$required_php_version = '7.4';\n" % version)
+    write(r, "wp-includes/class-wp-hook-demo.php", "<?php\nfunction core_demo( $code ) { return eval( $code ); }\n")
+    write(r, "wp-admin/admin-demo.php", "<?php\necho $_GET['page'];\n")
+    write(r, "wp-login.php", "<?php\necho $_REQUEST['redirect_to'];\n")
+    write(r, "index.php", "<?php\ndefine( 'WP_USE_THEMES', true );\nrequire __DIR__ . '/wp-blog-header.php';\n")
+
+
+def wp_vuln():
+    r = BASE / "wp-vuln"
+    wp_core(r, "7.1.4")
+    write(r, "wp-config.php", """<?php
+define( 'DB_NAME', 'shop' );
+define( 'DB_USER', 'shop' );
+define( 'DB_PASSWORD', 'Sh0p-db-pass-2026' );
+define( 'DB_HOST', 'localhost' );
+
+define( 'AUTH_KEY',         'put your unique phrase here' );
+define( 'SECURE_AUTH_KEY',  'put your unique phrase here' );
+
+define( 'WP_DEBUG', true );
+define( 'WP_DEBUG_LOG', true );
+""" + WP_CONFIG_TAIL)
+    write(r, "wp-content/plugins/shop-tools/shop-tools.php", """<?php
+/**
+ * Plugin Name: Shop Tools
+ * Description: Orders, votes, and settings for the shop.
+ */
+defined( 'ABSPATH' ) || exit;
+
+function shop_orders_by_status( $status ) {
+	global $wpdb;
+	return $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}shop_orders WHERE status = '$status'" );
+}
+
+function shop_order_by_email( $email ) {
+	global $wpdb;
+	$sql = "SELECT * FROM {$wpdb->prefix}shop_orders WHERE email = '" . $email . "'";
+	return $wpdb->get_row( $sql );
+}
+
+function shop_find( $name, $id ) {
+	global $wpdb;
+	return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}shop_orders WHERE name = '$name' AND id = %d", $id ) );
+}
+
+function shop_count_ref( $ref ) {
+	global $wpdb;
+	return $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}shop_orders WHERE ref = '" . esc_sql( $ref ) . "'" );
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'shop/v1', '/orders/(?P<id>\\d+)', array(
+		'methods'  => 'GET',
+		'callback' => 'shop_rest_order',
+	) );
+	register_rest_route( 'shop/v1', '/orders/(?P<id>\\d+)/refund', array(
+		'methods'             => WP_REST_Server::CREATABLE,
+		'callback'            => 'shop_rest_refund',
+		'permission_callback' => '__return_true',
+	) );
+} );
+
+add_action( 'wp_ajax_shop_delete', 'shop_delete' );
+function shop_delete() {
+	global $wpdb;
+	$wpdb->query( "DELETE FROM {$wpdb->prefix}shop_orders WHERE id = " . $_POST['id'] );
+	wp_send_json_success();
+}
+
+add_action( 'wp_ajax_nopriv_shop_vote', 'shop_vote' );
+function shop_vote() {
+	update_post_meta( absint( $_POST['product'] ), 'shop_votes', absint( $_POST['votes'] ) );
+	wp_send_json_success();
+}
+
+class Shop_Settings {
+	public function __construct() {
+		add_action( 'wp_ajax_shop_save_settings', array( $this, 'save' ) );
+		add_action( 'admin_post_shop_export', array( $this, 'export' ) );
+	}
+
+	public function save() {
+		check_ajax_referer( 'shop_settings' );
+		if ( ! is_admin() ) {
+			wp_send_json_error();
+		}
+		update_option( 'shop_settings', array_map( 'sanitize_text_field', wp_unslash( $_POST['settings'] ) ) );
+		wp_send_json_success();
+	}
+
+	public function export() {
+		check_admin_referer( 'shop_export' );
+		file_put_contents( WP_CONTENT_DIR . '/shop-export.csv', shop_export_csv() );
+		wp_safe_redirect( admin_url( 'admin.php?page=shop' ) );
+		exit;
+	}
+}
+
+function shop_back() {
+	wp_redirect( $_GET['return_to'] );
+	exit;
+}
+
+function shop_prefs() {
+	return maybe_unserialize( wp_unslash( $_COOKIE['shop_prefs'] ) );
+}
+
+function shop_quick_order() {
+	extract( $_POST );
+	return shop_create_order( $product, $qty );
+}
+
+function shop_magic_login() {
+	wp_set_auth_cookie( absint( $_GET['uid'] ) );
+	wp_safe_redirect( home_url() );
+	exit;
+}
+""")
+    write(r, "wp-content/plugins/shop-tools/includes/import.php", """<?php
+defined( 'ABSPATH' ) || exit;
+
+function shop_import_receipt() {
+	$dest = wp_upload_dir()['basedir'] . '/receipts/' . basename( $_FILES['receipt']['name'] );
+	move_uploaded_file( $_FILES['receipt']['tmp_name'], $dest );
+	return $dest;
+}
+""")
+    # Written with Windows line endings on every system (lesson 58), with two queries marked as reviewed (lesson 57).
+    p = r / "wp-content/plugins/shop-tools/includes/report.php"
+    p.write_bytes("""<?php
+function shop_report( $status ) {
+	global $wpdb;
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- status comes from a fixed list.
+	return $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}shop_orders WHERE status = '$status'" );
+}
+
+function shop_report_column( $col ) {
+	global $wpdb;
+	return $wpdb->get_var( $wpdb->prepare( "SELECT {$col} FROM {$wpdb->posts} WHERE ID = %d", 5 ) ); // phpcs:ignore
+}
+""".replace("\n", "\r\n").encode("utf-8"))
+    write(r, "wp-content/plugins/shop-tools/admin/page.php", """<?php
+defined( 'ABSPATH' ) || exit;
+if ( ! is_admin() ) {
+	wp_die( 'Not allowed' );
+}
+echo '<a href="admin.php?page=shop&tab=' . $_GET['tab'] . '">Back</a>';
+""")
+    write(r, "wp-content/themes/shopfront/style.css", "/*\nTheme Name: Shopfront\n*/\n")
+    write(r, "wp-content/themes/shopfront/search.php", """<?php get_header(); ?>
+<p>Don't see it? Try another word.</p>
+<h1>Results for <?php echo $_GET['s']; ?></h1>
+<input type="text" name="q" value="<?= $_GET['q'] ?>">
+<p class="note"><?php echo "Sorted by {$_REQUEST['sort']}"; ?></p>
+<?php get_footer(); ?>
+""")
+    git_commit(r, "shop site", "2026-12-01T10:00:00")
+
+
+def wp_clean():
+    r = BASE / "wp-clean"
+    wp_core(r, "7.2")
+    write(r, "wp-config.php", """<?php
+define( 'DB_NAME', getenv( 'DB_NAME' ) );
+define( 'DB_USER', getenv( 'DB_USER' ) );
+define( 'DB_PASSWORD', getenv( 'DB_PASSWORD' ) );
+define( 'DB_HOST', getenv( 'DB_HOST' ) );
+
+define( 'AUTH_KEY',         getenv( 'WP_AUTH_KEY' ) );
+define( 'SECURE_AUTH_KEY',  getenv( 'WP_SECURE_AUTH_KEY' ) );
+
+define( 'WP_DEBUG', getenv( 'WP_ENVIRONMENT_TYPE' ) === 'local' );
+define( 'WP_DEBUG_DISPLAY', false );
+define( 'DISALLOW_FILE_EDIT', true );
+""" + WP_CONFIG_TAIL)
+    write(r, "wp-content/mu-plugins/hardening.php", """<?php
+add_action( 'send_headers', function () {
+	header( "Content-Security-Policy: default-src 'self'; frame-ancestors 'self'" );
+	header( 'Strict-Transport-Security: max-age=31536000; includeSubDomains' );
+	header( 'X-Content-Type-Options: nosniff' );
+} );
+
+add_action( 'wp_login_failed', function ( $username ) {
+	$key  = 'login_fail_' . md5( $_SERVER['REMOTE_ADDR'] );
+	$hits = (int) get_transient( $key );
+	set_transient( $key, $hits + 1, 15 * MINUTE_IN_SECONDS );
+} );
+""")
+    write(r, "wp-content/plugins/shop-tools/shop-tools.php", """<?php
+/**
+ * Plugin Name: Shop Tools
+ */
+defined( 'ABSPATH' ) || exit;
+
+function shop_orders_by_status( $status ) {
+	global $wpdb;
+	return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}shop_orders WHERE status = %s", $status ) );
+}
+
+function shop_recent() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'shop_orders';
+	return $wpdb->get_results( "SELECT * FROM $table ORDER BY id DESC LIMIT 20" );
+}
+
+function shop_delete_one( $id ) {
+	global $wpdb;
+	return $wpdb->query( "DELETE FROM {$wpdb->prefix}shop_orders WHERE id = " . absint( $id ) );
+}
+
+function shop_count_for( $user_id ) {
+	global $wpdb;
+	return $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}shop_orders WHERE user_id = " . (int) $user_id );
+}
+
+function shop_many( $ids ) {
+	global $wpdb;
+	$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+	return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}shop_orders WHERE id IN ($placeholders)", $ids ) );
+}
+
+function shop_search( $term ) {
+	global $wpdb;
+	$sql = $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}shop_orders WHERE note LIKE %s", '%' . $wpdb->esc_like( $term ) . '%' );
+	return $wpdb->get_results( $sql );
+}
+
+function shop_built( $args ) {
+	global $wpdb;
+	$sql = shop_build_sql( $args );
+	return $wpdb->get_results( $sql );
+}
+
+function shop_count_or_list( $type ) {
+	global $wpdb;
+	$sql  = ( 'count' === $type ) ? 'SELECT COUNT(*)' : 'SELECT ID';
+	$sql .= " FROM {$wpdb->posts} WHERE post_type = 'shop_order'";
+	return $wpdb->get_var( $sql );
+}
+
+function shop_by_ids( $ids ) {
+	global $wpdb;
+	$list = implode( ',', array_map( 'absint', $ids ) );
+	return $wpdb->get_results( "SELECT * FROM {$wpdb->posts} WHERE ID IN ($list)" );
+}
+
+class Shop_Blob {
+	public static function unserialize( $blob ) {
+		return json_decode( $blob, true );
+	}
+}
+
+function shop_blob( $raw ) {
+	return unserialize( $raw, array( 'allowed_classes' => false ) );
+}
+
+function shop_slug() {
+	return uniqid( 'order-', true ) . '-' . wp_generate_password( 32, false );
+}
+
+function shop_autoload_count() {
+	global $wpdb;
+	return $wpdb->get_var( 'SELECT COUNT(*) FROM wp_options WHERE option_name = \\'$literal\\'' );
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'shop/v1', '/orders/(?P<id>\\d+)', array(
+		'methods'             => 'GET',
+		'callback'            => 'shop_rest_order',
+		'permission_callback' => function () {
+			return current_user_can( 'edit_shop_orders' );
+		},
+	) );
+	register_rest_route( 'shop/v1', '/products', array(
+		'methods'             => 'GET',
+		'callback'            => 'shop_rest_products',
+		'permission_callback' => '__return_true',
+	) );
+} );
+
+add_action( 'wp_ajax_shop_delete', 'shop_delete' );
+function shop_delete() {
+	check_ajax_referer( 'shop_delete' );
+	if ( ! current_user_can( 'delete_shop_orders' ) ) {
+		wp_send_json_error( null, 403 );
+	}
+	global $wpdb;
+	$wpdb->delete( $wpdb->prefix . 'shop_orders', array( 'id' => absint( $_POST['id'] ) ), array( '%d' ) );
+	wp_send_json_success();
+}
+
+add_action( 'wp_ajax_nopriv_shop_load_more', 'shop_load_more' );
+add_action( 'wp_ajax_shop_load_more', 'shop_load_more' );
+function shop_load_more() {
+	wp_send_json_success( shop_products_page( absint( $_GET['page'] ?? 1 ) ) );
+}
+
+add_action( 'wp_ajax_nopriv_shop_contact', 'shop_contact' );
+function shop_contact() {
+	check_ajax_referer( 'shop_contact' );
+	wp_mail( get_option( 'admin_email' ), 'Contact', sanitize_textarea_field( wp_unslash( $_POST['message'] ) ) );
+	wp_send_json_success();
+}
+
+if ( ! is_admin() ) {
+	return;
+}
+
+function shop_admin_guard() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'Not allowed', 'shop' ) );
+	}
+}
+
+function shop_back() {
+	wp_safe_redirect( wp_unslash( $_GET['return_to'] ?? '' ) );
+	exit;
+}
+
+function shop_prefs() {
+	return maybe_unserialize( get_option( 'shop_prefs' ) );
+}
+
+function shop_upload() {
+	return wp_handle_upload( $_FILES['receipt'], array( 'test_form' => false, 'mimes' => array( 'pdf' => 'application/pdf' ) ) );
+}
+
+function shop_login( $user, $password ) {
+	if ( wp_check_password( $password, $user->user_pass, $user->ID ) ) {
+		wp_set_auth_cookie( $user->ID );
+	}
+}
+""")
+    write(r, "wp-content/themes/shopfront/style.css", "/*\nTheme Name: Shopfront\n*/\n")
+    write(r, "wp-content/themes/shopfront/search.php", """<?php get_header(); ?>
+<p>Don't see it? Try another word.</p>
+<h1>Results for <?php echo esc_html( wp_unslash( $_GET['s'] ?? '' ) ); ?></h1>
+<input type="text" name="q" value="<?= esc_attr( wp_unslash( $_GET['q'] ?? '' ) ) ?>">
+<a class="<?php echo isset( $_GET['tab'] ) && 'orders' === $_GET['tab'] ? 'active' : ''; ?>">Orders</a>
+<a class="<?php echo $_GET['view'] === 'grid' ? 'on' : ''; ?>">Grid</a>
+<span><?php echo (int) $_GET['paged']; ?></span>
+<?php printf( '<a href="%s">Back</a>', esc_url( $_GET['ref'] ?? home_url() ) ); ?>
+<?php get_footer(); ?>
+""")
+    write(r, "wp-content/plugins/shop-tools/tests/test-orders.php", """<?php
+class Test_Orders extends WP_UnitTestCase {
+	public function test_delete() {
+		global $wpdb;
+		$id = self::factory()->post->create();
+		$wpdb->query( "DELETE FROM $wpdb->posts WHERE ID = $id" );
+		echo $_GET['debug'];
+		$this->assertNotEmpty( unserialize( self::$fixture ) );
+	}
+}
+""")
+    git_commit(r, "shop site", "2026-12-01T10:00:00")
+
+
 if __name__ == "__main__":
     if BASE.exists():
         remove_tree(BASE)
@@ -1423,4 +1792,6 @@ if __name__ == "__main__":
     py_vuln()
     py_clean()
     py_flask()
+    wp_vuln()
+    wp_clean()
     print("Fixtures ready in", BASE)
