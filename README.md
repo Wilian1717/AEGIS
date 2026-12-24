@@ -1,3 +1,5 @@
+<p align="center"><img src=".claude-plugin/icon.png" alt="Aegis icon: a bronze shield with a Greek lambda" width="128"></p>
+
 # Aegis: website defense skill for Claude
 
 Aegis is a Claude skill that makes Claude build websites with security already built in, check the result with real scans, and tell you plainly what is protected and what is still open.

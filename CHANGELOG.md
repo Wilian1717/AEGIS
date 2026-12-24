@@ -2,6 +2,12 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
+## Unreleased
+
+Going public (v3.0).
+
+- Plugin icon: `.claude-plugin/icon.png` (1024 px, a bronze shield with a Greek lambda on navy), also shown at the top of the README. `claude plugin validate` no longer warns about a missing icon.
+
 ## v2.6 (2026-12-24)
 
 Privacy laws, payment webhooks, and breach notice templates, the third part of v3.
