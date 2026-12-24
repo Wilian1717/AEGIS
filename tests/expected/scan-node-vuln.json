@@ -1,0 +1,108 @@
+{
+  "target": "scan node-vuln",
+  "summary": "5 high, 6 medium, 6 low",
+  "findings": [
+    {
+      "severity": "high",
+      "rule": "node.exec-interp",
+      "file": "src/app.js",
+      "line": 35
+    },
+    {
+      "severity": "high",
+      "rule": "node.mass-assign",
+      "file": "src/app.js",
+      "line": 22
+    },
+    {
+      "severity": "high",
+      "rule": "node.session-secret-literal",
+      "file": "src/app.js",
+      "line": 13
+    },
+    {
+      "severity": "high",
+      "rule": "node.sql-interp",
+      "file": "src/app.js",
+      "line": 17
+    },
+    {
+      "severity": "high",
+      "rule": "node.sql-interp",
+      "file": "src/orders/orders.controller.ts",
+      "line": 10
+    },
+    {
+      "severity": "medium",
+      "rule": "nest.validation-no-whitelist",
+      "file": "src/main.ts",
+      "line": 8
+    },
+    {
+      "severity": "medium",
+      "rule": "node.error-stack",
+      "file": "src/app.js",
+      "line": 49
+    },
+    {
+      "severity": "medium",
+      "rule": "node.nosql-where",
+      "file": "src/app.js",
+      "line": 39
+    },
+    {
+      "severity": "medium",
+      "rule": "node.open-redirect",
+      "file": "src/app.js",
+      "line": 31
+    },
+    {
+      "severity": "medium",
+      "rule": "node.send-file-user-path",
+      "file": "src/app.js",
+      "line": 27
+    },
+    {
+      "severity": "medium",
+      "rule": "node.trust-proxy-all",
+      "file": "src/app.js",
+      "line": 11
+    },
+    {
+      "severity": "low",
+      "rule": "nest.body-unvalidated",
+      "file": "src/orders/orders.controller.ts",
+      "line": 14
+    },
+    {
+      "severity": "low",
+      "rule": "nest.fastify-trust-proxy-number",
+      "file": "src/main.ts",
+      "line": 7
+    },
+    {
+      "severity": "low",
+      "rule": "node.jwt-verify-no-alg",
+      "file": "src/app.js",
+      "line": 44
+    },
+    {
+      "severity": "low",
+      "rule": "node.multer-no-limits",
+      "file": "src/app.js",
+      "line": 14
+    },
+    {
+      "severity": "low",
+      "rule": "node.no-security-headers",
+      "file": "package.json",
+      "line": 0
+    },
+    {
+      "severity": "low",
+      "rule": "node.session-memory-store",
+      "file": "src/app.js",
+      "line": 13
+    }
+  ]
+}

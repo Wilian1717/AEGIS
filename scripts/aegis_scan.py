@@ -202,6 +202,69 @@ def xhtml_check(m, text, info):
     return None
 
 
+# Node (Express, NestJS) checks. Facts checked on 2026-12-24 against expressjs.com, docs.nestjs.com
+# (source in github.com/nestjs/docs.nestjs.com) and the README of each package.
+# Test code (tests/, e2e/, __tests__/, *.spec.ts, *.test.js) may take shortcuts on purpose.
+NODE_TEST_PATH = r"(^|/)(?:tests?|e2e|__tests__)/|\.(?:spec|test|e2e-spec)\.[cm]?[jt]sx?$"
+EXPRESS_SESSION_RX = re.compile(r"""require\(\s*['"]express-session['"]\s*\)|from\s+['"]express-session['"]""")
+
+
+def call_args(text, open_paren):
+    """The text inside the parentheses that start at open_paren (or up to 2,000 characters)."""
+    depth, end = 0, min(len(text), open_paren + 2000)
+    for i in range(open_paren, end):
+        ch = text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren + 1:i]
+    return text[open_paren + 1:end]
+
+
+def session_check(m, text, info):
+    # Only express-session: NextAuth also has session({ session, token }) callbacks.
+    return None if EXPRESS_SESSION_RX.search(text) else "skip"
+
+
+def session_store_check(m, text, info):
+    if not EXPRESS_SESSION_RX.search(text):
+        return "skip"
+    return "skip" if re.search(r"\bstore\s*:", call_args(text, m.end() - 1)) else None
+
+
+def send_file_check(m, text, info):
+    # With the root option, send() refuses paths that climb out of it, so this is only a lead.
+    if re.search(r"\broot\s*:", call_args(text, m.end() - 1)):
+        return ("low", "File path from the request, served with a root folder",
+                "The root option blocks ../ but not every file inside root. Map the request value to an allowlist of file names.")
+    return None
+
+
+def error_stack_check(m, text, info):
+    # Only the current statement: from the last ; before the match.
+    before = text[max(0, m.start() - 300):m.start()].rsplit(";", 1)[-1]
+    if not re.search(r"\b(?:res|reply|response)\s*\.", before + m.group(0)):
+        return "skip"
+    if re.search(r"NODE_ENV|isProduction|isDev", before):
+        return ("low", "Error stack sent to the client outside production",
+                "Make sure this branch never runs in production, and log the stack on the server instead.")
+    return None
+
+
+def validation_pipe_check(m, text, info):
+    return "skip" if re.search(r"\bwhitelist\s*:\s*true", call_args(text, m.end() - 1)) else None
+
+
+def jwt_verify_check(m, text, info):
+    return "skip" if re.search(r"\balgorithms\s*:", call_args(text, m.end() - 1)) else None
+
+
+def multer_check(m, text, info):
+    return "skip" if re.search(r"\blimits\s*:", call_args(text, m.end() - 1)) else None
+
+
 SQL_RAW = (r"(?:DB::(?:raw|statement|select|selectOne|insert|update|delete|unprepared)"
            r"|(?:->|::)(?:whereRaw|orWhereRaw|havingRaw|orHavingRaw|orderByRaw|selectRaw|groupByRaw|fromRaw))")
 
@@ -295,6 +358,70 @@ RULES = [
          "Allow only the algorithm you sign with, for example ['HS256'] or ['RS256'].", suffixes=JS_SUFFIXES, flags=re.I),
     Rule("next.images-wildcard", "medium", "Next.js image optimizer accepts any host", r"hostname\s*:\s*['\"]\*\*['\"]",
          "List exact hosts in images.remotePatterns.", path=r"(^|/)next\.config\.[cm]?[jt]s$"),
+    # Node: Express and NestJS (references/stack-node.md)
+    Rule("node.sql-interp", "high", "SQL built from a string with a variable",
+         r"\$(?:query|execute)RawUnsafe\s*\(\s*(?:`[^`]*\$\{|['\"][^'\"]*['\"]\s*\+)"
+         r"|\.(?:query|raw|execute|whereRaw|where|andWhere|orWhere|having|orderBy)\s*\(\s*"
+         r"(?:`[^`]*\$\{|['\"][^'\"]*\b(?:SELECT|INSERT|UPDATE|DELETE|WHERE|FROM|ORDER BY)\b[^'\"]*['\"]\s*\+)",
+         "Pass values as parameters: db.query('... WHERE id = $1', [id]), Prisma $queryRaw`... ${id}` (tagged, not Unsafe), "
+         "knex.raw('?', [id]). Map column and sort names through an allowlist.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("node.mass-assign", "high", "Mass assignment from the whole request body",
+         r"(?:\b(?:create|update|insert|insertMany|updateOne|updateMany|findOneAndUpdate|findByIdAndUpdate|upsert|build|bulkCreate)"
+         r"\s*\((?:[^()]*?,\s*)?|\bdata\s*:\s*|Object\.assign\s*\(\s*[\w.]+\s*,\s*)req\.body\b(?!\s*\.)",
+         "Validate the body with a schema (zod) and copy only the fields users may set: { name, email } = parsed.data.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("node.exec-interp", "high", "Shell command built from a string with a variable",
+         r"(?:(?<![\w.$])|\b(?:child_process|childProcess|cp)\.)(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{|['\"][^'\"]*['\"]\s*\+)",
+         "Use execFile or spawn with an argument array and no shell: execFile('convert', [input, output]).",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("node.session-secret-literal", "high", "Session secret written in the code",
+         r"\b(?:session|expressSession)\s*\(\s*\{[^}]*?\bsecret\s*:\s*\[?\s*['\"][^'\"]+['\"]",
+         "Read it from an environment variable (secret: process.env.SESSION_SECRET), rotate it, and use a long random value. "
+         "An array of secrets allows rotation.", suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=session_check),
+    Rule("node.trust-proxy-all", "medium", "Every proxy is trusted (trust proxy true)",
+         r"\.set\s*\(\s*['\"]trust proxy['\"]\s*,\s*true\s*\)|\btrustProxy\s*:\s*true\b",
+         "Trust only your own proxy: the hop count (app.set('trust proxy', 1)) or its address. With true, a client can set "
+         "X-Forwarded-For and get a new IP for every request, which skips IP rate limits.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("node.send-file-user-path", "medium", "File path built from the request (path traversal)",
+         r"\b(?:res\.(?:sendFile|download)|createReadStream|readFile|readFileSync)\s*\((?=[^;\n]*\breq\.(?:params|query|body)\b)",
+         "Map the request value to an allowlist of file names, or use res.sendFile(name, { root: dir }) after checking the name.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=send_file_check),
+    Rule("node.open-redirect", "medium", "Redirect to an address from the request (open redirect)",
+         r"\bres\.(?:redirect|location)\s*\(\s*(?:\d{3}\s*,\s*)?req\.(?:query|body|params)\b",
+         "Redirect only to relative paths or an allowlist of destinations. Express does not check the address.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("node.error-stack", "medium", "Error stack sent to the client",
+         r"\bstack\s*:\s*(?:err|error|e|ex)\.stack\b|\.(?:send|json|end)\s*\(\s*(?:err|error|e|ex)\.stack\b",
+         "Send a generic message and an error ID, and log the stack on the server. Also set NODE_ENV=production, "
+         "or Express's default error handler sends the stack.", suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH,
+         check=error_stack_check),
+    Rule("node.nosql-where", "medium", "MongoDB $where runs JavaScript on the database",
+         r"""['"]?\$where['"]?\s*:|\.\$where\s*\(""",
+         "Use normal query operators instead of $where, and validate that inputs are strings so { $gt: '' } can't slip in.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("nest.validation-no-whitelist", "medium", "ValidationPipe keeps properties the DTO doesn't declare",
+         r"\bnew\s+ValidationPipe\s*\(",
+         "Use new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }), or extra fields like role or isAdmin "
+         "reach your handlers.", suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=validation_pipe_check),
+    Rule("nest.fastify-trust-proxy-number", "low", "Fastify trustProxy set to a hop count",
+         r"\bFastifyAdapter\s*\(\s*\{[^}]*\btrustProxy\s*:\s*\d+",
+         "On Fastify 5.12.1 and later (installed by @nestjs/platform-fastify 12), a number trusts no proxy, so every client "
+         "shares the proxy's IP in rate limits. Pass the proxy's address or range instead.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH),
+    Rule("node.session-memory-store", "low", "express-session uses the default MemoryStore",
+         r"\b(?:session|expressSession)\s*\(\s*\{",
+         "MemoryStore is not built for production: it leaks memory and forgets every session on restart. "
+         "Use a real store (Redis, Postgres).", suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=session_store_check),
+    Rule("node.jwt-verify-no-alg", "low", "jwt.verify() without an algorithms list",
+         r"\bjwt\.verify\s*\(",
+         "Pin the algorithm: jwt.verify(token, key, { algorithms: ['HS256'] }), so a token can't pick its own.",
+         suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=jwt_verify_check),
+    Rule("node.multer-no-limits", "low", "multer without upload limits",
+         r"\bmulter\s*\(",
+         "Set limits (fileSize, files, fields): multer has no file size or count limit by default. Add multer only to "
+         "the routes that take uploads, never app.use().", suffixes=JS_SUFFIXES, skip_path=NODE_TEST_PATH, check=multer_check),
     # Headers set in code or server config
     Rule("csp.unsafe-inline", "medium", "CSP allows inline scripts ('unsafe-inline' in script-src)",
          r"script-src\b[^;\n\"`]*'unsafe-inline'",
@@ -557,7 +684,13 @@ def detect_stack(root, rep):
         if "@supabase/supabase-js" in deps or "@supabase/ssr" in deps:
             info["supabase"] = True
             rep.stack.append("Supabase JS " + ver("@supabase/supabase-js"))
-        if not info["next"] and not deps.get("react") and deps:
+        if "express" in deps:
+            info["express"] = True
+            rep.stack.append("Express " + ver("express"))
+        if "@nestjs/core" in deps:
+            info["nest"] = True
+            rep.stack.append("NestJS " + ver("@nestjs/core"))
+        if not info["next"] and not deps.get("react") and deps and not (info.get("express") or info.get("nest")):
             rep.stack.append("Node project")
     if (root / "supabase").is_dir():
         info["supabase"] = True
@@ -971,6 +1104,9 @@ def check_js_structure(rel, text, info, rep):
     if re.search(r"(?:require\(\s*|from\s+)['\"](?:node:)?child_process['\"]", text):
         for m in re.finditer(r"\bexec(?:Sync)?\s*\(", text):
             n = line_of(text, m.start())
+            # A command built with ${} or + is already the High finding node.exec-interp.
+            if re.match(r"exec(?:Sync)?\s*\(\s*(?:`[^`]*\$\{|['\"][^'\"]*['\"]\s*\+)", text[m.start():]):
+                continue
             if not is_comment(lines[n - 1]):
                 rep.add("medium", "js.child-process", "Shell command run from Node", rel, n, snippet(lines, n),
                         "Use execFile or spawn with an argument array and no shell: true; never put user input in a command string.")
@@ -1224,6 +1360,44 @@ def check_alpine_csp(files, info, rep):
                         "(npm install @alpinejs/csp, then import Alpine from '@alpinejs/csp'), and move complex x-data logic "
                         "into Alpine.data() components.")
             break
+
+
+SECURITY_HEADERS_RX = re.compile(r"\bhelmet\b|useSecurityHeaders\s*\(|['\"]x-powered-by['\"]|Content-Security-Policy", re.I)
+NEST_BODY_RX = re.compile(r"@Body\(\s*(?:['\"][\w.-]*['\"]\s*)?\)\s*(?:readonly\s+)?\w+\s*(?::\s*([\w.<>\[\], |]+?))?\s*[,)=]")
+LOOSE_TYPES_RX = re.compile(r"^(?:any|object|unknown|Object|Record<.*>|\{.*\})$")
+
+
+def check_node(files, info, rep):
+    """Project-level Node checks: missing security headers, and Nest bodies that skip validation."""
+    if not (info.get("express") or info.get("nest")):
+        return
+    code = [(rel, text) for rel, text in files if rel.lower().endswith(JS_SUFFIXES) and not re.search(NODE_TEST_PATH, rel)]
+    if not any(SECURITY_HEADERS_RX.search(text) for _, text in code):
+        if info.get("nest"):
+            rep.add("low", "node.no-security-headers", "No security headers (NestJS)", "package.json", None, None,
+                    "Call app.useSecurityHeaders() right after NestFactory.create() (Nest 12.1 and later), or app.use(helmet()). "
+                    "It also removes X-Powered-By.")
+        else:
+            rep.add("low", "node.no-security-headers", "No security headers (Express)", "package.json", None, None,
+                    "Add app.use(helmet()) before your routes. Express sets no security headers by default and sends "
+                    "X-Powered-By: Express.")
+    if not info.get("nest"):
+        return
+    # With only StandardSchemaValidationPipe, a @Body() without a schema option passes through unchecked.
+    schema_only = (any("StandardSchemaValidationPipe" in t for _, t in code)
+                   and not any(re.search(r"\bnew\s+ValidationPipe\s*\(", t) for _, t in code))
+    for rel, text in code:
+        lines = text.splitlines()
+        for m in NEST_BODY_RX.finditer(text):
+            kind = (m.group(1) or "").strip()
+            if kind and not LOOSE_TYPES_RX.match(kind) and not schema_only:
+                continue
+            n = line_of(text, m.start())
+            why = ("there is no schema option, and StandardSchemaValidationPipe passes such bodies through unchanged"
+                   if kind and schema_only else "its type (%s) has no validation rules" % (kind or "none"))
+            rep.add("low", "nest.body-unvalidated", "Request body is not validated", rel, n, snippet(lines, n),
+                    "Validate it: @Body({ schema: createOrderSchema }) with StandardSchemaValidationPipe, or a DTO class "
+                    "with class-validator rules and ValidationPipe. Here " + why + ".")
 
 
 def check_laravel(files, info, rep):
@@ -1621,6 +1795,7 @@ def main():
     check_dependencies(root, info, rep)
     check_sql(sql_files, info, rep)
     check_laravel(files, info, rep)
+    check_node(files, info, rep)
     check_alpine_csp(files, info, rep)
     if args.audit:
         run_audits(root, rep)

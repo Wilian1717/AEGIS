@@ -2,6 +2,21 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
+## Unreleased
+
+v3 part 2a: Node (Express and NestJS).
+
+### Guides
+- `references/stack-node.md`: where auth checks live in Express and NestJS (private by default with `APP_GUARD` and `@Public()`), validation (zod, `ValidationPipe` with `whitelist`, Nest 12's `StandardSchemaValidationPipe`), mass assignment, SQL and MongoDB injection, express-session defaults, CSRF (`enableCsrfProtection()` in Nest 12.1), headers (helmet, `useSecurityHeaders()`), CORS, error stacks, `trust proxy` and rate limits, uploads, file paths, redirects, and shell commands. Facts checked on 2026-12-24 against nodejs.org, expressjs.com, the NestJS docs source, and each package's README.
+- SKILL.md's reference map lists it.
+
+### Scan
+- Detects Express and NestJS from `package.json` and shows their versions.
+- 16 new rules. High: `node.sql-interp`, `node.mass-assign`, `node.exec-interp`, `node.session-secret-literal`. Medium: `node.trust-proxy-all`, `node.send-file-user-path`, `node.open-redirect`, `node.error-stack`, `node.nosql-where`, `nest.validation-no-whitelist`. Low: `nest.fastify-trust-proxy-number`, `node.session-memory-store`, `node.jwt-verify-no-alg`, `node.multer-no-limits`, `node.no-security-headers`, `nest.body-unvalidated`.
+- `js.child-process` no longer repeats a line that `node.exec-interp` already reports.
+- New test projects `node-vuln` (5 High, 6 Medium, 6 Low) and `node-clean` (0 findings). The other baselines didn't change.
+- False alarm check on `expressjs/express`, the 37 NestJS sample apps, and `gothinkster/node-express-realworld-example-app`: every Medium and High was a real lead (session secrets written in the Express examples, `new ValidationPipe()` without `whitelist` in NestJS samples). Test files in `e2e/` folders and `*.spec.ts` files were flagged at first and are now skipped.
+
 ## v2.4 (2026-12-24)
 
 The sharing kit, the first part of v3. Nothing changed in SKILL.md, the guides, or the scripts.

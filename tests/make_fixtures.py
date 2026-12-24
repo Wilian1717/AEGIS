@@ -819,6 +819,237 @@ def audit_fake():
         os.chmod(str(b / tool), 0o755)
 
 
+NODE_DEPS = {"express": "5.3.0", "express-session": "1.19.0", "multer": "2.5.0", "jsonwebtoken": "9.0.3",
+             "mongoose": "9.1.0", "@prisma/client": "7.2.0", "@nestjs/core": "12.7.6", "@nestjs/common": "12.7.6",
+             "@nestjs/platform-fastify": "12.7.6"}
+
+
+def node_lock(name, deps):
+    return json.dumps({"name": name, "lockfileVersion": 3, "packages": {
+        "node_modules/" + k: {"version": v} for k, v in deps.items()}}, indent=2)
+
+
+def node_vuln():
+    """Express and NestJS code with one planted problem per Node rule (v3 part 2a)."""
+    r = BASE / "node-vuln"
+    write(r, "package.json", json.dumps({"name": "node-vuln", "dependencies": NODE_DEPS}, indent=2))
+    write(r, "package-lock.json", node_lock("node-vuln", NODE_DEPS))
+    write(r, "src/app.js", """const express = require('express');
+const session = require('express-session');
+const multer = require('multer');
+const jwt = require('jsonwebtoken');
+const { exec } = require('child_process');
+const path = require('path');
+const db = require('./db');
+const { User, Order } = require('./models');
+
+const app = express();
+app.set('trust proxy', true);
+app.use(express.json());
+app.use(session({ secret: 'keyboard cat', resave: false, saveUninitialized: false }));
+const upload = multer({ dest: 'uploads/' });
+
+app.get('/orders', async (req, res) => {
+  const rows = await db.query(`SELECT * FROM orders WHERE status = '${req.query.status}'`);
+  res.json(rows);
+});
+
+app.post('/users', async (req, res) => {
+  const user = await User.create(req.body);
+  res.json(user);
+});
+
+app.get('/files/:name', (req, res) => {
+  res.sendFile(path.join(__dirname, 'files', req.params.name));
+});
+
+app.get('/login/done', (req, res) => {
+  res.redirect(req.query.next);
+});
+
+app.post('/convert', upload.single('file'), (req, res) => {
+  exec(`convert ${req.file.path} out.png`, () => res.send('ok'));
+});
+
+app.get('/search', async (req, res) => {
+  const found = await Order.find({ $where: `this.note == '${req.query.q}'` });
+  res.json(found);
+});
+
+app.get('/me', (req, res) => {
+  const claims = jwt.verify(req.headers.authorization, process.env.JWT_SECRET);
+  res.json(claims);
+});
+
+app.use((err, req, res, next) => {
+  res.status(500).json({ message: err.message, stack: err.stack });
+});
+
+module.exports = app;
+""")
+    write(r, "src/main.ts", """import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import { FastifyAdapter } from '@nestjs/platform-fastify';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule, new FastifyAdapter({ trustProxy: 1 }));
+  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  await app.listen(3000);
+}
+bootstrap();
+""")
+    write(r, "src/orders/orders.controller.ts", """import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { PrismaService } from '../prisma.service';
+
+@Controller('orders')
+export class OrdersController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  list(@Query('sort') sort: string) {
+    return this.prisma.$queryRawUnsafe(`SELECT * FROM "Order" ORDER BY ${sort}`);
+  }
+
+  @Post()
+  create(@Body() body: any) {
+    return this.prisma.order.create({ data: body });
+  }
+}
+""")
+
+
+def node_clean():
+    """The safe versions of node-vuln. Must give no Medium or High finding."""
+    r = BASE / "node-clean"
+    deps = dict(NODE_DEPS, helmet="9.0.0", **{"connect-redis": "9.0.0", "express-rate-limit": "8.7.6", "zod": "4.2.0"})
+    write(r, "package.json", json.dumps({"name": "node-clean", "dependencies": deps}, indent=2))
+    write(r, "package-lock.json", node_lock("node-clean", deps))
+    write(r, ".gitignore", ".env*\\n!.env.example\\n")
+    write(r, "src/app.js", """const express = require('express');
+const helmet = require('helmet');
+const session = require('express-session');
+const { RedisStore } = require('connect-redis');
+const { rateLimit } = require('express-rate-limit');
+const multer = require('multer');
+const jwt = require('jsonwebtoken');
+const { execFile } = require('child_process');
+const { z } = require('zod');
+const db = require('./db');
+const redis = require('./redis');
+const { User, Order } = require('./models');
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(helmet());
+app.use(express.json({ limit: '100kb' }));
+app.use(session({
+  store: new RedisStore({ client: redis }),
+  secret: [process.env.SESSION_SECRET, process.env.SESSION_SECRET_OLD],
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: true, httpOnly: true, sameSite: 'lax' },
+}));
+const upload = multer({ dest: '/srv/uploads', limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const FILES = { terms: 'terms.pdf', menu: 'menu.pdf' };
+const NEXT_PATHS = new Set(['/orders', '/account']);
+const userSchema = z.object({ name: z.string().max(80), email: z.email() });
+
+app.post('/login', rateLimit({ windowMs: 15 * 60 * 1000, limit: 5 }), (req, res) => res.send('ok'));
+
+app.get('/orders', async (req, res) => {
+  const rows = await db.query('SELECT * FROM orders WHERE status = $1', [String(req.query.status)]);
+  res.json(rows);
+});
+
+app.post('/users', async (req, res) => {
+  const { name, email } = userSchema.parse(req.body);
+  const user = await User.create({ name, email });
+  res.json(user);
+});
+
+app.get('/files/:name', (req, res) => {
+  const file = FILES[req.params.name];
+  if (!file) return res.sendStatus(404);
+  res.sendFile(file, { root: '/srv/files' });
+});
+
+app.get('/login/done', (req, res) => {
+  const next = String(req.query.next || '');
+  res.redirect(NEXT_PATHS.has(next) ? next : '/');
+});
+
+app.post('/convert', upload.single('file'), (req, res) => {
+  execFile('convert', [req.file.path, 'out.png'], () => res.send('ok'));
+});
+
+app.get('/search', async (req, res) => {
+  const found = await Order.find({ note: String(req.query.q) });
+  res.json(found);
+});
+
+app.get('/me', (req, res) => {
+  const claims = jwt.verify(req.cookies.token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  res.json(claims);
+});
+
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ message: 'Something went wrong' });
+});
+
+module.exports = app;
+""")
+    write(r, "src/main.ts", """import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import { FastifyAdapter } from '@nestjs/platform-fastify';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule, new FastifyAdapter({ trustProxy: '10.0.0.0/8' }));
+  app.useSecurityHeaders();
+  app.enableCsrfProtection();
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
+  await app.listen(3000);
+}
+bootstrap();
+""")
+    write(r, "src/orders/orders.controller.ts", """import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { PrismaService } from '../prisma.service';
+import { CreateOrderDto } from './create-order.dto';
+
+const SORTS = { newest: 'created_at DESC', total: 'total DESC' } as const;
+
+@Controller('orders')
+export class OrdersController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get(':id')
+  one(@Query('id') id: string) {
+    return this.prisma.$queryRaw`SELECT * FROM "Order" WHERE id = ${id}`;
+  }
+
+  @Post()
+  create(@Body() dto: CreateOrderDto) {
+    return this.prisma.order.create({ data: { item: dto.item, quantity: dto.quantity } });
+  }
+}
+""")
+    # Test code may use shortcuts that would be unsafe in the app: it must not be flagged.
+    # Lesson 54: NestJS e2e tests live in e2e/ and end in .e2e-spec.ts.
+    write(r, "e2e/orders.e2e-spec.ts", """import { ValidationPipe } from '@nestjs/common';
+beforeAll(async () => {
+  app.useGlobalPipes(new ValidationPipe());
+});
+""")
+    write(r, "test/app.test.js", """const { User } = require('../src/models');
+test('creates', async () => {
+  const req = { body: { name: 'a' } };
+  await User.create(req.body);
+});
+""")
+
+
 if __name__ == "__main__":
     if BASE.exists():
         remove_tree(BASE)
@@ -828,4 +1059,6 @@ if __name__ == "__main__":
     laravel_clean()
     laravel_edge()
     audit_fake()
+    node_vuln()
+    node_clean()
     print("Fixtures ready in", BASE)

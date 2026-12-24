@@ -72,6 +72,7 @@ These apply to every change, in any stack.
 | Security tests, scanners, CI pipelines, pentest preparation, ASVS | `references/security-testing.md` |
 | Laravel (Blade, Inertia, Livewire, Alpine) | `references/stack-laravel.md` |
 | Next.js, React, Supabase | `references/stack-nextjs-supabase.md` |
+| Node APIs and servers: Express, NestJS | `references/stack-node.md` |
 | Building a common feature in Laravel (read only the one you need) | Register, login, password reset: `references/recipes-laravel-auth.md`. Contact form: `references/recipes-laravel-contact-form.md`. Uploads: `references/recipes-laravel-uploads.md`. Checkout and payment webhooks: `references/recipes-laravel-payments.md`. Admin CRUD: `references/recipes-laravel-admin.md`. Sanctum API tokens: `references/recipes-laravel-api-tokens.md` |
 | The same in Next.js with Supabase (each uses `references/recipes-nextjs-helpers.md`) | `references/recipes-nextjs-auth.md`, `references/recipes-nextjs-contact-form.md`, `references/recipes-nextjs-uploads.md`, `references/recipes-nextjs-payments.md`, `references/recipes-nextjs-admin.md`, `references/recipes-nextjs-api-keys.md` (Route Handler API keys) |
 

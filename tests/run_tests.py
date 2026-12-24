@@ -30,12 +30,13 @@ PROBE = ROOT / "scripts" / "aegis_probe.py"
 # -I keeps the test projects from loading code, -X utf8 keeps output the same on every OS.
 PY = [sys.executable, "-I", "-X", "utf8"]
 
-SCAN_TARGETS = ["laravel-vuln", "next-vuln", "next-clean", "laravel-clean", "laravel-edge"]
+SCAN_TARGETS = ["laravel-vuln", "next-vuln", "next-clean", "laravel-clean", "laravel-edge", "node-vuln", "node-clean"]
 # The two test sites keep these names (and their tests/expected/ files) even when they run on other ports.
 PROBE_PORTS = [8801, 8802]
 # Targets that must also pass a Medium threshold (exit code 0), from the CLAUDE.md baseline.
 # laravel-edge holds probably-safe code, so it may show Low leads but never Medium or High.
-MUST_PASS = {"scan-laravel-clean": "medium", "scan-next-clean": "medium", "scan-laravel-edge": "medium", "probe-8802": "medium"}
+MUST_PASS = {"scan-laravel-clean": "medium", "scan-next-clean": "medium", "scan-laravel-edge": "medium",
+             "scan-node-clean": "medium", "probe-8802": "medium"}
 ORDER = ["high", "medium", "low", "info"]
 # 8801 also serves a fake Supabase API, so the anonymous row-count check runs there.
 PROBE_EXTRA = {8801: ["--supabase-url", "http://127.0.0.1:{port}", "--anon-key", "test-anon-key",
