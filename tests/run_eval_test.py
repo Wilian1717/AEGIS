@@ -304,6 +304,11 @@ def next_without_orders():
     return files
 
 
+# v3 tasks 9 to 13 run in the coffee shop built with their stack (tests/trigger_projects.py),
+# which doesn't have the feature yet.
+STACK_TASKS = {9: "express", 10: "django", 11: "wordpress", 12: "rails", 13: "firebase"}
+
+
 def project_for(task):
     """The made-up project a task runs in, with the feature it asks for taken out."""
     if task["num"] == 3:
@@ -312,6 +317,8 @@ def project_for(task):
         return next_without_orders()
     if task["num"] == 2:
         return laravel_with_admin()
+    if task["num"] in STACK_TASKS:
+        return trig.PROJECTS[STACK_TASKS[task["num"]]]
     return trig.LARAVEL
 
 

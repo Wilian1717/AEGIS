@@ -8,6 +8,7 @@ Short notes: read them together with the core rules in SKILL.md and the topic gu
 ## Who can do what
 
 - Rails 8's `bin/rails generate authentication` creates users with `has_secure_password` (bcrypt), database-backed sessions, and password resets. Its `Authentication` concern adds `before_action :require_authentication` to every controller, and `allow_unauthenticated_access only: [...]` opens single actions. Keep that private-by-default shape.
+- `has_secure_password` checks only that a password is present, matches its confirmation, and is at most 72 bytes (the bcrypt limit). It sets no minimum, and the generated `User` model adds none. Add one in the model, not as advice in a note: `validates :password, length: { minimum: 15 }, allow_nil: true` (8 is the floor when MFA is on, see `references/auth-sessions.md`). `allow_nil` keeps updates that don't touch the password working. Reset tokens come from `has_secure_password` too (`password_reset_token`, 15 minutes by default) and stop working once the password changes.
 - Load records through the current user: `Current.user.orders.find(params[:id])`, never `Order.find(params[:id])` on its own. For roles, use a policy library (Pundit, Action Policy) and check it in every action.
 - Limit login and reset attempts with the built-in `rate_limit to: 10, within: 3.minutes, only: :create` (Rails 7.2+). It answers 429 and counts in the cache store, so use a shared store (Solid Cache, Redis) when you run more than one server.
 

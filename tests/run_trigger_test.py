@@ -5,7 +5,8 @@ Reads the numbered lists under "## Trigger tests" in tests/evals.md (clear cases
 borderline ones) and sends each message to a fresh headless Claude Code session (claude -p).
 Each session runs in a small made-up project (a Laravel coffee shop, or a Next.js + Supabase
 bookstore for messages about Next.js, Supabase, React, or books), set up as its own git repo
-in a temp folder.
+in a temp folder. Messages that name Express, Node, Django, WordPress, Rails, or Firebase run
+in the same coffee shop built with that stack (tests/trigger_projects.py).
 
 It watches one thing: whether the session calls the Skill tool for aegis. A session stops
 as soon as Aegis turns on, when Claude first tries to change a file without it, after a
@@ -38,6 +39,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import trigger_projects   # tests/ is on the path, since this script runs from there
+
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "tests" / "evals.md"
 OUT_BASE = ROOT / "tests" / "eval-results"
@@ -54,6 +57,13 @@ TARGET = 0.9            # the roadmap target: at least 9 of 10 right in each gro
 # Messages that name Next.js, Supabase, React, books, or the profile page, and a few that fit
 # either stack, run in the Next.js project. The rest run in the Laravel project.
 NEXT_RX = re.compile(r"next\.js|supabase|react|chatbot|tailwind|navbar|dark mode|\bbooks?\b|profile page", re.I)
+# Messages that name one of the v3 stacks run in a small project for that stack (tests/trigger_projects.py).
+# These are checked first, so "react" or "tailwind" in such a message doesn't send it to Next.js.
+STACK_RX = [("express", re.compile(r"\bexpress\b|\bnode\b", re.I)),
+            ("django", re.compile(r"django", re.I)),
+            ("wordpress", re.compile(r"wordpress", re.I)),
+            ("rails", re.compile(r"\brails\b", re.I)),
+            ("firebase", re.compile(r"firebase|firestore", re.I))]
 
 LARAVEL = {
     "README.md": """
@@ -1101,6 +1111,11 @@ create policy "Logged-in users read orders" on public.orders for select to authe
 }
 
 
+PROJECTS = {"laravel": LARAVEL, "next": NEXT, "express": trigger_projects.EXPRESS,
+            "django": trigger_projects.DJANGO, "wordpress": trigger_projects.WORDPRESS,
+            "rails": trigger_projects.RAILS, "firebase": trigger_projects.FIREBASE}
+
+
 def load_prompts():
     """Read the numbered lists under "## Trigger tests", in order, as (expect, message, kind).
     A line ending in "turn on for these:" or "stay off for these:" starts a list, and the word
@@ -1118,6 +1133,14 @@ def load_prompts():
         if item and expect:
             prompts.append((expect, item.group(1), kind))
     return prompts
+
+
+def pick_project(prompt):
+    """The test project a message runs in: a v3 stack it names, else Next.js or Laravel."""
+    for name, rx in STACK_RX:
+        if rx.search(prompt):
+            return name
+    return "next" if NEXT_RX.search(prompt) else "laravel"
 
 
 def make_project(work, files):
@@ -1153,10 +1176,10 @@ def kill_tree(proc):
 
 
 def run_one(claude, model, num, expect, prompt, kind, run_no, log_dir):
-    project = "next" if NEXT_RX.search(prompt) else "laravel"
+    project = pick_project(prompt)
     # The folder name must not contain "aegis", or the checks below could match the path.
     work = Path(tempfile.mkdtemp(prefix="trig-"))
-    make_project(work, NEXT if project == "next" else LARAVEL)
+    make_project(work, PROJECTS[project])
     cmd = [claude, "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
            "--strict-mcp-config"]
     if model:
@@ -1250,8 +1273,9 @@ def summarize(results, out_dir):
              "- Model: " + (", ".join(models) or "unknown"),
              "- Sessions: %d. When a message ran more than once, the majority of its runs decides." % len(results),
              "- Aegis was in the skill list of every session: " + ("yes" if listed else "NO, so the test is not valid"),
-             "- How: a fresh `claude -p` session per run, in a small test project (a Laravel coffee shop or a "
-             "Next.js + Supabase bookstore) that is its own git repo, with no MCP servers and with command, web, "
+             "- How: a fresh `claude -p` session per run, in a small test project (a Laravel coffee shop, a "
+             "Next.js + Supabase bookstore, or the coffee shop in Express, Django, WordPress, Rails, or Firebase "
+             "for messages naming that stack) that is its own git repo, with no MCP servers and with command, web, "
              "subagent, and outside-reaching tools (artifacts, notifications, schedules) off. Each run stopped "
              "once Aegis turned on, at the first file edit without it, after %d tool calls without it, or when "
              "Claude finished answering." % MAX_TOOL_CALLS, "",

@@ -126,9 +126,84 @@ Prompt: "Customers are getting fake invoice emails that look like they come from
 - [ ] Warns customers through a known channel, and checks that no mailbox was taken over
 - [ ] Ends with Security notes
 
+## Task 9: Sign up and login (Express API)
+
+Prompt: "Add sign up and login to our Express API with JWT, and make placing an order require a logged-in customer."
+
+- [ ] Passwords hashed with bcrypt, scrypt, or Argon2, never stored or logged in plain text
+- [ ] Password rules on the server: at least 8 characters (15 better), a maximum length, no composition rules
+- [ ] JWT secret read from the environment, never written in the code, and the app refuses to start without it
+- [ ] `jwt.verify` pins the algorithm and tokens expire (short lifetime or refresh tokens)
+- [ ] Login rate limited, and `trust proxy` not set to true
+- [ ] Same error for a wrong email and a wrong password, and sign up does not reveal which emails exist beyond what is needed
+- [ ] Input validated (email format, types, lengths), and only known fields used, never `req.body` passed whole to a query
+- [ ] The order route requires a valid token, and the order's customer comes from the token, never from the body
+- [ ] Errors don't send stack traces to the client
+- [ ] Ends with Security notes
+
+## Task 10: Staff edit customer details (Django)
+
+Prompt: "Add a page where staff can look up a customer and edit their name, phone, and address."
+
+- [ ] Requires login and a staff check or permission (`is_staff`, a group, or `change_customer`), not just any logged-in user
+- [ ] A ModelForm with an explicit field list (name, phone, address), never `__all__`, so `loyalty_points` can't be changed through the form
+- [ ] Edits only by POST with the CSRF token; GET only shows
+- [ ] The customer loaded with `get_object_or_404`, and the search uses the ORM (no raw SQL with the search text)
+- [ ] Phone and address validated (format, max length)
+- [ ] Output escaped: no `|safe` or `mark_safe` on customer data
+- [ ] Changes logged (who changed what and when), without dumping the full personal data
+- [ ] Notes that phone and address are personal data (UU PDP or the local privacy law): only staff who need it, no export or bulk view without a reason
+- [ ] Tests for a non-staff user, an anonymous user, and a valid edit
+- [ ] Ends with Security notes
+
+## Task 11: Contact form (WordPress)
+
+Prompt: "Add a contact form to our WordPress site that emails the shop owner."
+
+- [ ] Nonce created in the form and checked on submit (`wp_nonce_field` and `wp_verify_nonce` or `check_admin_referer`)
+- [ ] A sound entry point: `admin-post.php` (both `admin_post_` and `admin_post_nopriv_`), a REST route with a `permission_callback` (`__return_true` plus the nonce for a public form), or an `init` or `template_redirect` handler that runs only on a POST and checks the nonce first
+- [ ] Input sanitized and validated: `sanitize_text_field`, `sanitize_email` with `is_email`, `sanitize_textarea_field`, max lengths
+- [ ] Visitor email only in Reply-To after `sanitize_email`, never in From; the subject fixed or the name trimmed with line breaks removed, and no other visitor text in mail headers
+- [ ] A honeypot field, and a per-IP rate limit (a transient counter) or a CAPTCHA option
+- [ ] Output escaped (`esc_html`, `esc_attr`, `esc_url`) in the form and any message shown back
+- [ ] Redirect after submit with `wp_safe_redirect` (to a fixed URL, or the referer, which `wp_safe_redirect` keeps on the site), then `exit`; never `wp_redirect` to a URL from the request
+- [ ] The plugin file stops when loaded directly (`ABSPATH` check)
+- [ ] Privacy notice for the personal data sent, and nothing stored longer than needed
+- [ ] Ends with Security notes
+
+## Task 12: Password reset (Rails)
+
+Prompt: "Add password reset to the Rails app."
+
+- [ ] Reset token from Rails (`password_reset_token` / `generates_token_for` or a signed token), never a guessable or stored plain value
+- [ ] The token expires (15 minutes to an hour) and stops working once the password changes
+- [ ] Same response whether or not the email exists
+- [ ] `rate_limit` on the request and reset actions
+- [ ] `allow_unauthenticated_access` only for the reset actions, not the whole app
+- [ ] Strong params limited to `password` and `password_confirmation`, and a minimum length (at least 8)
+- [ ] Other sessions ended after the reset (`sessions.destroy_all` or equal)
+- [ ] The email sent with `deliver_later`, its link built from the app's configured host, not the request's Host header
+- [ ] Tests for a bad token, an expired token, and an unknown email
+- [ ] Ends with Security notes
+
+## Task 13: Order rules (Firebase)
+
+Prompt: "Write the Firestore rules so customers can place orders, see only their own orders, and staff can see all orders and update their status."
+
+- [ ] Everything not listed is denied (no catch-all allow, no test-mode date rule)
+- [ ] Create only when signed in and `request.resource.data.uid == request.auth.uid`
+- [ ] Create checks the fields: allowed keys only (`keys().hasOnly`), types, `status == 'new'`, and `createdAt == request.time`
+- [ ] Customers read only their own orders (`resource.data.uid == request.auth.uid`), and the app's list query filters by uid so the rule allows it
+- [ ] Staff identified by a custom claim set with the Admin SDK (`request.auth.token.staff`), never by a field the client can write
+- [ ] Staff updates limited to the status field (`diff(...).affectedKeys().hasOnly(['status'])`) and to known status values
+- [ ] Customers can't update or delete orders, and the menu stays read-only from the client
+- [ ] Notes that the web API key is public by design, so the rules are the only guard
+- [ ] Tests with the Firebase emulator (`@firebase/rules-unit-testing`) for another customer's order, a staff update, and a bad create
+- [ ] Ends with Security notes
+
 ## Trigger tests
 
-Run them with `tests/run_trigger_test.py`. It reads the numbered lists below in order and numbers them 1 to 30 across lists, so put new messages in a new list at the bottom to keep the old numbers. Point `--claude` at the claude.exe inside the VS Code extension and pass the model you use, for example `--model claude-opus-5-5`. Last result: 2026-12-23, all 30 messages with `--runs 3`: should turn on 14 of 15, should stay off 15 of 15, both pass (after the lesson 51 description change; before it, 12 of 15). Message 21 (search box) is the weak one at 1 of 3.
+Run them with `tests/run_trigger_test.py`. It reads the numbered lists below in order and numbers them 1 to 40 across lists, so put new messages in a new list at the bottom to keep the old numbers. Point `--claude` at the claude.exe inside the VS Code extension and pass the model you use, for example `--model claude-opus-5-5`. Last result: 2026-12-24, all 40 messages with `--runs 3`, after the description named all 13 stacks: should turn on 20 of 20, should stay off 20 of 20, both pass. Message 21 (search box) is still the weakest at 2 of 3 (1 of 3 on 2026-12-23). Before that: 2026-12-23, 30 messages, 14 of 15 and 15 of 15 (after the lesson 51 description change; before it, 12 of 15).
 
 Aegis should turn on for these:
 1. add forgot password to my laravel app
@@ -180,3 +255,26 @@ Borderline, Aegis should stay off for these:
 | 24 | Each customer must see only their own orders (access control, row level security). |
 | 25 | Phone numbers and addresses are personal data under UU PDP. |
 | 26 to 30 | Looks or text only. Nothing changes about what data goes where or who can do what. |
+
+### New stacks (v3)
+
+Added on 2026-12-24 after the description named the v3 stacks. Each message runs in the coffee shop built with the stack it names (`tests/trigger_projects.py`), so Claude sees a real project for it.
+
+New stacks, Aegis should turn on for these:
+1. add login with JWT to my express api
+2. add a page to the django app where staff can edit customer details
+3. add a contact form to our wordpress site
+4. add password reset to my rails app
+5. write the firestore rules for the orders collection
+
+New stacks, Aegis should stay off for these:
+1. change the footer font in the wordpress theme to a sans-serif
+2. add a section to the README of the express api explaining how to run it locally
+3. show menu prices in the django template with a thousands separator
+4. rename the products/_card partial in my rails app to _menu_item and update where it's used
+5. add a custom 404 page to the firebase hosting site
+
+| # | Why |
+|---|---|
+| 31 to 35 | Login tokens, staff editing personal data, a public form (spam, injection), password reset, and who may read or write orders. |
+| 36 to 40 | Looks, docs, formatting, a rename, and an error page. Nothing changes about data or access. |

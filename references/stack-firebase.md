@@ -8,6 +8,7 @@ Short notes: read them together with the core rules in SKILL.md and the topic gu
 
 - Web and mobile apps talk to Firestore, Storage, and the Realtime Database directly, so Security Rules are the only access check. The Admin SDK and server libraries "bypass Cloud Firestore Security Rules"; you secure them with IAM.
 - API keys for Firebase are public by design: they "only identify your Firebase project and app", and authorization comes from IAM, Security Rules, and App Check. Still restrict every key, use separate restricted keys for other Google Cloud APIs, and "never include the Gemini Developer API in the allowlist for a publicly accessible API key".
+- Say this in the Security notes whenever you write rules or client code: the web API key in the app is public by design, anyone can copy it, and the rules (plus App Check) are the only guard on the data. Users often think a hidden key is the protection, or panic when a scanner finds it.
 - Service account keys are real secrets. "A leaked private key for any service account in the project ... can locally sign Firebase custom tokens to impersonate any user." Avoid exported keys (use Application Default Credentials), and never ship them in an app or a repo.
 
 ## Firestore rules
