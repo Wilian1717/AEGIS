@@ -105,7 +105,7 @@ Aegis sizes the defenses to what your site holds, not how big it is. Each level 
 | Stack guides with scan rules | **Node** (Express, NestJS), **Python** (Django, DRF, FastAPI, Flask), **WordPress** (sites, plugins, themes) |
 | Short notes with scan rules | **Rails**, **Spring Boot**, **ASP.NET Core**, **Go**, **Firebase** |
 | Payments | Webhook signatures for **Stripe, PayPal, Adyen, Razorpay, Midtrans, and Xendit**, server-side prices, idempotent payment handling |
-| Privacy laws | Breach-notice deadlines for **15 laws**: Indonesia, EU, UK, California, Brazil, Singapore, Thailand, Malaysia, Philippines, Vietnam, Japan, China, India, Australia, Canada, plus breach notice templates in English and Indonesian |
+| Privacy laws | Breach-notice deadlines for **14 laws**: Indonesia, EU, UK, California, Brazil, Singapore, Thailand, Malaysia, Vietnam, Japan, China, India, Australia, Canada, plus breach notice templates in English and Indonesian |
 | Topics | Auth and sessions, access control, injection and XSS, CSRF, CORS, headers and CSP, uploads, rate limits and bots, secrets, deployment, Docker, dependencies, logging, incident response, AI and LLM features, on-site and LAN servers |
 
 Other stacks still get the core rules and topic guides.

@@ -1,5 +1,7 @@
 # Payments and personal data
 
+> **Laws change.** The legal facts here were checked between 2026-12-10 and 2026-12-24 against official sources. Laws and their deadlines can change at any time, so please double check the current official text, or ask a lawyer, before you rely on them. This is guidance, not legal advice.
+
 ## Payments
 
 - Never handle raw card numbers. Use the gateway's hosted checkout or SDK (Midtrans Snap, Xendit Invoices or Payment Links, Stripe Checkout or Elements). That keeps most PCI DSS requirements off your plate.

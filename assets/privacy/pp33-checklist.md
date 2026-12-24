@@ -1,5 +1,7 @@
 # PP 33/2026 and UU PDP checklist
 
+> **Laws change.** The legal facts here were checked on 2026-12-10 against official sources. Laws and their deadlines can change at any time, so please double check the current official text, or ask a lawyer, before you rely on them. This is guidance, not legal advice.
+
 A working checklist for websites and apps that process personal data of people in Indonesia. Tick items as you finish them and keep the evidence (a signed agreement, a config file, a screenshot) next to each one.
 
 Status, checked 2026-12-10: UU PDP (UU No. 27 of 2022) has been fully in force since October 2024. Its implementing regulation, PP 33/2026, was promulgated on 16 July 2026 and takes effect on 16 January 2027. This checklist is not legal advice. Confirm the details against the official text and with a lawyer, especially for health, financial, or children's data.

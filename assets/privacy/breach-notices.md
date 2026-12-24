@@ -1,5 +1,7 @@
 # Breach notice templates (English and Indonesian)
 
+> **Laws change.** The legal facts here were checked on 2026-12-24 against official sources. Laws and their deadlines can change at any time, so please double check the current official text, or ask a lawyer, before you rely on them. This is guidance, not legal advice.
+
 Ready-to-fill notices for a personal data breach: to the people affected, to the regulator, from a processor to its client, and for the public. Use them with the incident plan in `assets/incident-response.md` and the deadlines in `references/privacy-laws.md`.
 
 Fill in the parts in [brackets]. This is a starting point, not legal advice: have a lawyer check the final text before you send it, but don't let the review run past the deadline. Facts about what each law requires were checked on 2026-12-24 (UU PDP Article 46, GDPR Articles 33 and 34 on legislation.gov.uk, California's notice rules from the SB 446 committee analyses).
@@ -39,7 +41,7 @@ Clients to notify (processor):[client, contact, sent at]
 
 ### English
 
-For people in California, title it exactly "Notice of Data Breach". California also sets type and format rules and a list of required contents (Civil Code 1798.82(d)); the headings below are the usual ones (confirm against the code).
+For people in California, title it exactly "Notice of Data Breach". California also sets type and format rules and a list of required contents (Civil Code 1798.82(d)); the headings below are the usual ones (not verified, please double check).
 
 ```
 Subject: Notice of Data Breach: [Organisation] customer data

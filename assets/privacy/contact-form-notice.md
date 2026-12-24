@@ -1,5 +1,7 @@
 # Contact form privacy notice (English and Indonesian)
 
+> **Laws change.** The legal facts here were checked on 2026-12-10 against official sources. Laws and their deadlines can change at any time, so please double check the current official text, or ask a lawyer, before you rely on them. This is guidance, not legal advice.
+
 A short notice to show next to every contact, inquiry, or booking form, plus the matching section for the privacy page. Indonesia's UU PDP expects people to know what you collect and why before they send it.
 
 Fill in the parts in [brackets]. This is a starting point, not legal advice: have a lawyer check the final text.

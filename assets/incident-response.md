@@ -1,5 +1,7 @@
 # Incident response plan (Aegis template)
 
+> **Laws change.** The legal facts here were checked between 2026-12-10 and 2026-12-24 against official sources. Laws and their deadlines can change at any time, so please double check the current official text, or ask a lawyer, before you rely on them. This is guidance, not legal advice.
+
 Fill this in before you need it, keep a printed copy, and review it every six months.
 
 ## Contacts
