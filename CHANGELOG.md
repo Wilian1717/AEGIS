@@ -2,9 +2,9 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
-## Unreleased
+## v3.0 (2026-12-24)
 
-Going public (v3.0).
+The first public release. Aegis covers 13 stacks, 14 privacy laws, and 6 payment providers, and the scores in the README come from the tests described in `RESULTS.md`. The repo has private vulnerability reporting and secret scanning with push protection turned on.
 
 - New logo: a round Greek shield with a lambda, black on white. Plugin icon at `.claude-plugin/icon.png` (1024 px); `claude plugin validate` no longer warns about a missing icon.
 - README revamp: a banner (`.github/banner.png`, "Defense built in, not bolted on."), badges, a navigation row, "Why Aegis" with how it works, a "Proof" table with the test results, a coverage table, and a one-line changelog per version. Then a second pass: a feature table, the defense levels as one short card each (who needs it, what it stops, what it adds), and an example Security notes report.

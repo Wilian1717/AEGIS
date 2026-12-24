@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <a href="https://github.com/Wilian1717/AEGIS/releases/latest"><img src="https://img.shields.io/badge/version-2.6-blue" alt="Version 2.6"></a>
+  <a href="https://github.com/Wilian1717/AEGIS/releases/latest"><img src="https://img.shields.io/badge/version-3.0-blue" alt="Version 3.0"></a>
   <img src="https://img.shields.io/badge/stacks-13-555" alt="13 stacks">
   <img src="https://img.shields.io/badge/OWASP%20Top%2010-2025-555" alt="OWASP Top 10:2025">
   <img src="https://img.shields.io/badge/with%20Aegis-98%25%20vs%2059%25-2ea44f" alt="Tests: 98% with Aegis vs 59% without">
@@ -273,8 +273,8 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 
 ## Roadmap
 
-- **Done:** v3 parts 1 to 3: sharing kit and CI (v2.4), 13 stacks (v2.5), privacy laws, payment webhooks, and breach notices (v2.6).
-- **Next, v3.0:** go public, with the test results in [RESULTS.md](RESULTS.md) and listings on skill registries.
+- **Done:** sharing kit and CI (v2.4), 13 stacks (v2.5), privacy laws, payment webhooks, and breach notices (v2.6), and the first public release with published test results (v3.0).
+- **Next:** listings on skill registries, and the stacks and fixes that users ask for most.
 - Ideas and requests are welcome in the issues.
 
 ## Contributing
@@ -289,6 +289,7 @@ Bug reports, false alarms, new stacks, and fixes are welcome. Read [CONTRIBUTING
 
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
+- **v3.0** (2026-12-24): first public release: new logo and README, an OWASP Top 10:2025 map, published test results in [RESULTS.md](RESULTS.md), clearer law labels ("not verified, please double check"), and pinned GitHub Actions.
 - **v2.6** (2026-12-24): privacy laws guide (15 laws and their breach-notice deadlines), payment webhooks guide for 6 providers with 4 new scan rules, breach notice templates in English and Indonesian.
 - **v2.5** (2026-12-24): 13 stacks: guides and scan rules for Node, Python, and WordPress, short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase; trigger test 40 of 40; 99% vs 71% on the new stacks.
 - **v2.4** (2026-12-24): MIT license, contributing guide, security policy, CI on Windows, macOS, and Linux, release workflow, and install as a Claude Code plugin.
