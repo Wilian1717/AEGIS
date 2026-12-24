@@ -2,9 +2,9 @@
 
 All notable changes to Aegis. Dates are when the version was finished.
 
-## Unreleased
+## v2.6 (2026-12-24)
 
-v3 part 3: privacy laws, payment webhooks, and breach notice templates.
+Privacy laws, payment webhooks, and breach notice templates, the third part of v3.
 
 ### Guides
 - `references/privacy-laws.md` (about 2,600 tokens): who 15 privacy laws cover and their breach-notice deadlines: Indonesia's UU PDP, the EU GDPR, UK GDPR, California's breach law and CCPA, Brazil's LGPD, the PDPAs of Singapore, Thailand, and Malaysia, the Philippines' Data Privacy Act, Vietnam's Law 91/2025, Japan's APPI, China's PIPL, India's DPDP Act, Australia's Privacy Act, and Canada's PIPEDA. Each row gives who is covered, when to tell the regulator and the people affected, and the top fine. Checked on 2026-12-24 against the law text or the regulator's own guidance; items no official page could confirm are marked "(confirm)".
