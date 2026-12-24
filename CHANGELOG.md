@@ -6,7 +6,8 @@ All notable changes to Aegis. Dates are when the version was finished.
 
 Going public (v3.0).
 
-- Plugin icon: `.claude-plugin/icon.png` (1024 px, a bronze shield with a Greek lambda on navy), also shown at the top of the README. `claude plugin validate` no longer warns about a missing icon.
+- New logo: a round Greek shield with a lambda, black on white. Plugin icon at `.claude-plugin/icon.png` (1024 px); `claude plugin validate` no longer warns about a missing icon.
+- README revamp: a banner (`.github/banner.png`, "Defense built in, not bolted on."), badges, a navigation row, "Why Aegis" with how it works, a "Proof" table with the test results, a coverage table, and a one-line changelog per version.
 
 ## v2.6 (2026-12-24)
 

@@ -1,12 +1,58 @@
-<p align="center"><img src=".claude-plugin/icon.png" alt="Aegis icon: a bronze shield with a Greek lambda" width="128"></p>
+<p align="center">
+  <img src=".github/banner.png" alt="aegis: Defense built in, not bolted on." width="100%">
+</p>
 
-# Aegis: website defense skill for Claude
+<p align="center">
+  <b>A website defense skill for Claude: security built in while Claude writes the code, checked with real scans, and reported in plain words.</b><br>
+  Secure features · 5 defense levels · project audits · live site checks · 13 stacks · privacy laws · payment webhooks
+</p>
 
-Aegis is a Claude skill that makes Claude build websites with security already built in, check the result with real scans, and tell you plainly what is protected and what is still open.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="https://github.com/Wilian1717/AEGIS/releases/latest"><img src="https://img.shields.io/badge/version-2.6-black" alt="Version 2.6"></a>
+  <img src="https://img.shields.io/badge/stacks-13-555" alt="13 stacks">
+  <img src="https://img.shields.io/badge/OWASP%20Top%2010-2025-555" alt="OWASP Top 10:2025">
+  <img src="https://img.shields.io/badge/with%20Aegis-98%25%20vs%2059%25-2ea44f" alt="Tests: 98% with Aegis vs 59% without">
+  <a href="https://github.com/Wilian1717/AEGIS/actions/workflows/tests.yml"><img src="https://github.com/Wilian1717/AEGIS/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+</p>
 
-Without Aegis, Claude writes code that works but can forget security steps. With Aegis, Claude follows the same security checklist every time.
+<p align="center">
+  <a href="#why-aegis">Why Aegis</a> ·
+  <a href="#proof">Proof</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#use-it">Use it</a> ·
+  <a href="#defense-levels">Levels</a> ·
+  <a href="#coverage">Coverage</a> ·
+  <a href="#whats-inside">What's inside</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
-> **Status:** v2.6 (December 2026), covering 13 stacks, 15 privacy laws, and 6 payment providers. The scan and probe are tested on sample projects with planted bugs and checked on real projects for false alarms. In side-by-side tests (3 runs each, blind grading), Claude scored 98% with Aegis and 59% without it on 8 Laravel and Next.js tasks, and 99% vs 71% on 5 tasks for the newer stacks (Express, Django, WordPress, Rails, Firebase). Aegis turned on for 20 of 20 security tasks and stayed off for 20 of 20 others.
+---
+
+## Why Aegis
+
+Without Aegis, Claude writes code that works but can forget security steps: a missing permission check, a webhook that trusts anyone, a secret in the browser. With Aegis, Claude follows the same security checklist every time, checks its own work with scan scripts, and tells you what is protected and what is still open.
+
+**How it works**
+
+1. **Notices** when a task touches security (a login, a form, a payment, an upload, a deploy), even if you never say "security".
+2. **Picks a defense level** from 1 to 5 based on what the site holds, and says which one it used.
+3. **Builds it secure** using guides and ready-made recipes for your stack.
+4. **Checks the result** with a static scan and, for a live site you own, a polite read-only probe.
+5. **Reports** a short "Security notes" block: protected, still open, and what to do outside the code.
+
+## Proof
+
+Every number below comes from tests run with this repo's test kit (`tests/`) between 2026-12-11 and 2026-12-24.
+
+| Test | Result |
+|---|---|
+| Side-by-side build tasks, Laravel and Next.js (8 tasks, 3 runs each, blind grader) | **98%** with Aegis, 59% without |
+| Side-by-side build tasks, newer stacks: Express, Django, WordPress, Rails, Firebase (5 tasks, 3 runs each) | **99%** with Aegis, 71% without |
+| Turns on when it should (security tasks) | **20 of 20** |
+| Stays off when it should (other tasks) | **20 of 20** |
+| Scan and probe tests: 17 sample projects with planted bugs or safe look-alikes, plus 2 test sites | 22 tests, all pass on Windows, macOS, and Linux with every push |
+| False alarm checks on real public projects (Laravel, Next.js, Express, Django, WordPress, Rails, Spring, .NET, Go, Firebase, payment samples) | More than 30 projects; every High finding was reviewed and either real or fixed in the scanner |
 
 ## What it does
 
@@ -31,6 +77,19 @@ Each level keeps everything below it and adds more. Most websites need Level 1 o
 | 5 Olympus | Banks, hospitals, government | Skilled, well-funded groups that phish staff and use ransomware | Hardware security keys, hidden admin, 24/7 monitoring, immutable backups, bug bounty |
 
 Two add-ons work at any level: **AI features** (chatbots, AI agents) and **on-site servers** (for example a POS mini PC on a shop's WiFi).
+
+## Coverage
+
+| Area | What Aegis knows |
+|---|---|
+| Deep stack guides | **Laravel** (Blade, Inertia, Livewire, Alpine) and **Next.js with Supabase**, with step-by-step recipes for login, password reset, contact forms, uploads, checkout, admin pages, and API tokens |
+| Stack guides with scan rules | **Node** (Express, NestJS), **Python** (Django, DRF, FastAPI, Flask), **WordPress** (sites, plugins, themes) |
+| Short notes with scan rules | **Rails**, **Spring Boot**, **ASP.NET Core**, **Go**, **Firebase** |
+| Payments | Webhook signatures for **Stripe, PayPal, Adyen, Razorpay, Midtrans, and Xendit**, server-side prices, idempotent payment handling |
+| Privacy laws | Breach-notice deadlines for **15 laws**: Indonesia, EU, UK, California, Brazil, Singapore, Thailand, Malaysia, Philippines, Vietnam, Japan, China, India, Australia, Canada, plus breach notice templates in English and Indonesian |
+| Topics | Auth and sessions, access control, injection and XSS, CSRF, CORS, headers and CSP, uploads, rate limits and bots, secrets, deployment, Docker, dependencies, logging, incident response, AI and LLM features, on-site and LAN servers |
+
+Other stacks still get the core rules and topic guides.
 
 ## Install
 
@@ -136,7 +195,6 @@ aegis/
     └── incident-response.md
 ```
 
-Stack coverage: deep guidance for **Laravel** (Blade, Inertia, Livewire, Alpine) and **Next.js with Supabase**, plus a guide and scan rules each for **Node APIs** (Express, NestJS) **Python** (Django, Django REST Framework, FastAPI, Flask), **WordPress** (sites, plugins, themes), and short notes with scan rules for **Rails**, **Spring Boot**, **ASP.NET Core**, **Go**, and **Firebase**. Other stacks get the core rules and topic guides.
 
 ## Token cost
 
@@ -164,7 +222,9 @@ OWASP Top 10:2025, OWASP ASVS 5.0, OWASP Top 10 for LLM Applications 2025, NIST 
 
 ## Roadmap
 
-- **v3:** global version with more stacks (Node, Python, WordPress), world privacy laws, global payment gateways
+- **Done:** v3 parts 1 to 3: sharing kit and CI (v2.4), 13 stacks (v2.5), privacy laws, payment webhooks, and breach notices (v2.6).
+- **Next, v3.0:** go public: published test results and listings on skill registries.
+- Ideas and requests are welcome in the issues.
 
 ## Contributing
 
@@ -178,13 +238,10 @@ Bug reports, false alarms, new stacks, and fixes are welcome. Read [CONTRIBUTING
 
 Full details are in [CHANGELOG.md](CHANGELOG.md).
 
-- **v2.6** (2026-12-24): privacy laws, payment webhooks, and breach notice templates.
-  - Privacy laws guide (`references/privacy-laws.md`): who 15 privacy laws cover and their breach-notice deadlines (Indonesia, EU, UK, California, Brazil, Singapore, Thailand, Malaysia, Philippines, Vietnam, Japan, China, India, Australia, Canada), checked on 2026-12-24 against official texts, with what each means for the code and the changes to watch; the incident plan now lists other countries' clocks.
-  - Payment webhooks guide (`references/payments-webhooks.md`): how Stripe, PayPal, Adyen, Razorpay, Midtrans, and Xendit sign notifications and how to verify each, checked against official SDK source on 2026-12-24. Four scan rules for unverified handlers, Stripe's skip-verification call, and plain signature comparisons; new `pay-vuln` and `pay-clean` fixtures; 0 false High on 16 public payment repos.
-  - Breach notice templates (`assets/privacy/breach-notices.md`) in English and Indonesian: to the people affected, to the regulator (UU PDP and GDPR contents), from a processor to its client, a public statement, a follow-up, and the breach record.
-- **v2.5** (2026-12-24): the description names all 13 stacks, and the trigger test passed with 10 new messages for them (40 messages, 3 runs each: 20 of 20 on, 20 of 20 off), and test 2 with 5 new-stack tasks scored 99% with Aegis vs 71% without; short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase (one small guide each) with 38 scan rules and 3 project checks (SQL built from strings, unescaped output, shell commands, CSRF turned off, open redirects, unsafe deserialization, TLS checks off, secrets in appsettings, Actuator and H2 exposure, `text/template`, server timeouts, open or test-mode Firebase rules, CORS with any origin and credentials, unsupported Rails and .NET versions, Gin's proxy trust). WordPress guide (`references/stack-wordpress.md`) with 17 scan checks (SQL built with variables in `$wpdb`, REST routes without `permission_callback`, AJAX and admin-post handlers that skip the nonce or capability check, `is_admin()` as a permission check, unescaped request data in output, `wp_redirect`, `unserialize` and `extract` on request data, logins by a request ID, raw uploads, `wp-config.php` debug, salts, file editing, committed secrets, missing headers and login limits, and a WordPress version table); the probe checks WordPress sites for an old version, a public `debug.log`, the REST users list, and XML-RPC. Python guide for Django, DRF, FastAPI, and Flask (`references/stack-python.md`) with 26 scan checks (raw SQL with f-strings or %, shell commands, eval, mass assignment from the request, secret keys and DEBUG in code, TLS off, unverified JWTs, pickle and unsafe YAML, `|safe` and `mark_safe`, open redirects, file paths, `fields = "__all__"`, tar extraction, proxy trust, DRF's open default, Django deployment settings, a Django version table). Node guide for Express and NestJS (`references/stack-node.md`, facts checked 2026-12-24) and 16 scan rules for it: raw SQL with variables, mass assignment from `req.body`, shell commands, session secrets in code, `trust proxy` true, file paths and redirects from the request, error stacks, MongoDB `$where`, ValidationPipe without whitelist, unvalidated Nest bodies, missing security headers, and more.
-- **v2.4** (2026-12-24): MIT license, contributing guide, security policy, issue and pull request templates, tests in GitHub Actions on Windows, macOS, and Linux (Python 3.8 and newest), release workflow that attaches the skill package, and install as a Claude Code plugin.
-- **v2.3** (2026-12-23): with/without tests (98% vs 59%) and trigger tests passed; default rate limits table, fake-success honeypot, ID checks, local development notes for CSP and HSTS; secure feature recipes for Laravel and Next.js (login, reset, contact form, upload, checkout, admin, API tokens, webhooks); the contact form recipes ship a Turnstile check that is off until set up; the Next.js helpers include the session refresh `proxy.ts`; the CSRF check knows Laravel 13's `preventRequestForgery`; audits give every scan finding a verdict; PIN sign-in only for low-power staff roles; React2Shell fixed versions; the scan flags Next.js versions below the last security release; the description names search, own records, exports, and chatbots; `--audit` shows one finding per composer package and the npm fix version.
-- **v2.2** (2026-12-11): far fewer scan false alarms; 15 new scan checks for Laravel, Next.js, and Supabase, including secrets in git history; `.aegisignore` and SARIF; `--audit` splits shipping and dev-only packages; probe CDN and Supabase checks; the audit scorecard; 5 new templates.
-- **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates; guides for AI features, threat modeling, and security testing.
+- **v2.6** (2026-12-24): privacy laws guide (15 laws and their breach-notice deadlines), payment webhooks guide for 6 providers with 4 new scan rules, breach notice templates in English and Indonesian.
+- **v2.5** (2026-12-24): 13 stacks: guides and scan rules for Node, Python, and WordPress, short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase; trigger test 40 of 40; 99% vs 71% on the new stacks.
+- **v2.4** (2026-12-24): MIT license, contributing guide, security policy, CI on Windows, macOS, and Linux, release workflow, and install as a Claude Code plugin.
+- **v2.3** (2026-12-23): side-by-side tests (98% vs 59%) and trigger tests passed; secure feature recipes for Laravel and Next.js; default rate limits; React2Shell fixed versions.
+- **v2.2** (2026-12-11): far fewer scan false alarms, 15 new scan checks, `.aegisignore` and SARIF, probe CDN and Supabase checks, the audit scorecard, 5 new templates.
+- **v2.0** (2026-12-10): renamed to Aegis; five defense levels; scan and probe scripts; ten templates.
 - **v1.0** (2026-12-10): first version, `web-security-defense`.
