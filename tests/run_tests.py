@@ -11,12 +11,12 @@ missing means a rule changed. If that was on purpose, run with --update and expl
 the change in the commit message, as CLAUDE.md asks.
 """
 import argparse
+import importlib.util
 import json
 import os
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -67,31 +67,34 @@ def free_ports(count):
 
 
 def start_probe_servers():
-    """Start tests/probe_server.py and return (process, ports). A copy already running on the
-    default ports is reused. If only one default port is taken (by another program), the test
-    sites run on two free ports instead."""
+    """Start the two test sites from tests/probe_server.py in this process and return (servers, ports).
+    A copy already running on the default ports is reused (servers is then None). If only one
+    default port is taken (by another program), the test sites run on two free ports instead."""
     busy = [port_open(p) for p in PROBE_PORTS]
     if all(busy):
         return None, list(PROBE_PORTS)
     ports = free_ports(2) if any(busy) else list(PROBE_PORTS)
-    errors = tempfile.TemporaryFile()
-    proc = subprocess.Popen(PY + [str(TESTS / "probe_server.py")] + [str(p) for p in ports], cwd=str(ROOT),
-                            stdout=subprocess.DEVNULL, stderr=errors)
-    deadline = time.time() + 15
-    while time.time() < deadline:
-        if all(port_open(p) for p in ports):
-            errors.close()
-            return proc, ports
-        if proc.poll() is not None:
-            break
-        time.sleep(0.2)
-    proc.kill()
-    proc.wait()
-    errors.seek(0)
-    detail = errors.read().decode("utf-8", "replace").strip()
-    errors.close()
-    raise RuntimeError("could not start tests/probe_server.py on ports %d and %d%s"
-                       % (ports[0], ports[1], (":\n" + detail) if detail else " (no error output)"))
+    spec = importlib.util.spec_from_file_location("aegis_test_probe_server", str(TESTS / "probe_server.py"))
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+        servers = module.start(ports[0], ports[1])
+    except Exception as e:
+        raise RuntimeError("could not start the test sites on ports %d and %d: %s: %s"
+                           % (ports[0], ports[1], type(e).__name__, e))
+    deadline = time.time() + 10
+    while not all(port_open(p) for p in ports):
+        if time.time() > deadline:
+            stop_probe_servers(servers)
+            raise RuntimeError("the test sites on ports %d and %d did not answer within 10 seconds" % tuple(ports))
+        time.sleep(0.1)
+    return servers, ports
+
+
+def stop_probe_servers(servers):
+    for s in servers or []:
+        s.shutdown()
+        s.server_close()
 
 
 def scan_item(f):
@@ -269,9 +272,7 @@ def main():
                 items, problem = collect(name, cmd, probe_item)
                 results.append(compare(name, items, problem, args.update))
         finally:
-            if server is not None:
-                server.kill()
-                server.wait()
+            stop_probe_servers(server)
 
     print()
     failed = results.count(False)

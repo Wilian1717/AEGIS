@@ -111,11 +111,18 @@ class Secure(BaseHTTPRequestHandler):
             self.send(404, "<h1>Not found</h1>")
 
 
-if __name__ == "__main__":
-    # Optional ports: python tests/probe_server.py 9001 9002 (run_tests.py uses this when 8801 or 8802 is taken).
-    vuln_port, secure_port = (int(a) for a in sys.argv[1:3]) if len(sys.argv) >= 3 else (8801, 8802)
+def start(vuln_port=8801, secure_port=8802):
+    """Serve both test sites from background threads and return the servers.
+    run_tests.py calls this directly; stop them with server.shutdown() and server.server_close()."""
     servers = [ThreadingHTTPServer(("127.0.0.1", vuln_port), Vuln), ThreadingHTTPServer(("127.0.0.1", secure_port), Secure)]
     for s in servers:
         threading.Thread(target=s.serve_forever, daemon=True).start()
+    return servers
+
+
+if __name__ == "__main__":
+    # Optional ports: python tests/probe_server.py 9001 9002
+    vuln_port, secure_port = (int(a) for a in sys.argv[1:3]) if len(sys.argv) >= 3 else (8801, 8802)
+    start(vuln_port, secure_port)
     print("test servers on %d (misconfigured) and %d (hardened)" % (vuln_port, secure_port), flush=True)
     threading.Event().wait()
