@@ -763,7 +763,7 @@ class ContactController extends Controller
 """)
 
 
-# Fake `composer audit` and `npm audit` results for the --audit test (lesson 27), so it needs no network.
+# Fake `composer audit` and `npm audit` results for the --audit test, so it needs no network.
 # acme/http-client has 16 advisories: with one finding per advisory it filled the 15-per-rule limit
 # and hid the other packages. Package names are made up.
 FAKE_AUDIT_TOOL = r"""import json, sys
@@ -1036,7 +1036,7 @@ export class OrdersController {
 }
 """)
     # Test code may use shortcuts that would be unsafe in the app: it must not be flagged.
-    # Lesson 54: NestJS e2e tests live in e2e/ and end in .e2e-spec.ts.
+    # NestJS e2e tests live in e2e/ and end in .e2e-spec.ts.
     write(r, "e2e/orders.e2e-spec.ts", """import { ValidationPipe } from '@nestjs/common';
 beforeAll(async () => {
   app.useGlobalPipes(new ValidationPipe());
@@ -1162,7 +1162,7 @@ class OrderForm(forms.ModelForm):
         fields = "__all__"
 """)
     write(r, "shop/templates/shop/order.html", "<h1>Order {{ order.id }}</h1>\n<p>{{ order.note|safe }}</p>\n")
-    # Lesson 55: HTML built on the server (a name ending in html) and a plain text email are only Low leads.
+    # HTML built on the server (a name ending in html) and a plain text email are only Low leads.
     write(r, "shop/templates/shop/post.html", "<article>{{ post.body_html|safe }}</article>\n")
     write(r, "shop/templates/registration/password_reset_email.txt.html",
           "{% autoescape off %}\nReset your password: {{ protocol }}://{{ domain }}{{ url }}\n{% endautoescape %}\n")
@@ -1290,7 +1290,7 @@ def convert(path):
 
 
 def preview(note):
-    # Lesson 56: a translated fixed string is safe to mark safe.
+    # a translated fixed string is safe to mark safe.
     warning = mark_safe(_("<strong>Do not share this link.</strong>"))
     return format_html("<p>{}</p>", note) + mark_safe("<br>") + warning
 
@@ -1547,7 +1547,7 @@ function shop_import_receipt() {
 	return $dest;
 }
 """)
-    # Written with Windows line endings on every system (lesson 58), with two queries marked as reviewed (lesson 57).
+    # Written with Windows line endings on every system, with two queries marked as reviewed.
     p = r / "wp-content/plugins/shop-tools/includes/report.php"
     p.write_bytes("""<?php
 function shop_report( $status ) {
@@ -1814,7 +1814,7 @@ end
 <p><%= @order.footer.html_safe %></p>
 """)
     write(r, "config/environments/production.rb", "Rails.application.configure do\n  config.force_ssl = false\nend\n")
-    # Lesson 61: reviewed or joined output is a Low lead.
+    # reviewed or joined output is a Low lead.
     write(r, "app/helpers/orders_helper.rb", """module OrdersHelper
   def qr(text)
     RQRCode::QRCode.new(text).as_svg.html_safe # rubocop:disable Rails/OutputSafety
@@ -2023,7 +2023,7 @@ end
 <%= raw("<hr>") %>
 """)
     write(r, "config/environments/production.rb", "Rails.application.configure do\n  config.force_ssl = true\nend\n")
-    # Lessons 60 and 61: Markdown backticks in a string, "raw" as a name, a predicate, and a plain text email.
+    # Markdown backticks in a string, "raw" as a name, a predicate, and a plain text email.
     write(r, "app/models/download.rb", """class Download < ApplicationRecord
   def denied_message(gem)
     "Use the `owner` input and check the pending publisher for #{gem.name}."
@@ -2468,7 +2468,7 @@ module.exports = (req, res) => {
   res.sendStatus(200);
 };
 """)
-    # A result about the signature, not the signature itself (lesson 67).
+    # A result about the signature, not the signature itself.
     write(r, "lib/SnapVerify.php", """<?php
 function verifyNotification(string $data, string $signature, string $publicKey): bool
 {

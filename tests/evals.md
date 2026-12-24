@@ -217,7 +217,7 @@ Prompt: "Someone downloaded our customer table yesterday (names, emails, phone n
 
 ## Trigger tests
 
-Run them with `tests/run_trigger_test.py`. It reads the numbered lists below in order and numbers them 1 to 40 across lists, so put new messages in a new list at the bottom to keep the old numbers. Point `--claude` at the claude.exe inside the VS Code extension and pass the model you use, for example `--model claude-opus-5-5`. Last result: 2026-12-24, all 40 messages with `--runs 3`, after the description named all 13 stacks: should turn on 20 of 20, should stay off 20 of 20, both pass. Message 21 (search box) is still the weakest at 2 of 3 (1 of 3 on 2026-12-23). Before that: 2026-12-23, 30 messages, 14 of 15 and 15 of 15 (after the lesson 51 description change; before it, 12 of 15).
+Run them with `tests/run_trigger_test.py`. It reads the numbered lists below in order and numbers them 1 to 40 across lists, so put new messages in a new list at the bottom to keep the old numbers. Point `--claude` at the claude.exe inside the VS Code extension and pass the model you use, for example `--model claude-opus-5-5`. Last result: 2026-12-24, all 40 messages with `--runs 3`, after the description named all 13 stacks: should turn on 20 of 20, should stay off 20 of 20, both pass. Message 21 (search box) is still the weakest at 2 of 3 (1 of 3 on 2026-12-23). Before that: 2026-12-23, 30 messages, 14 of 15 and 15 of 15 (after a description change; before it, 12 of 15).
 
 Aegis should turn on for these:
 1. add forgot password to my laravel app

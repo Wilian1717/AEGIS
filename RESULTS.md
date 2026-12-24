@@ -11,7 +11,7 @@ Last full run: December 2026, with Claude Opus 5.5 (`claude-opus-5-5`) in Claude
 | [Side-by-side build tasks](#test-1-side-by-side-build-tasks) | Does Claude write safer code with Aegis than without it? | **98%** with Aegis vs 59% without (8 Laravel and Next.js tasks), **99%** vs 71% (5 tasks on newer stacks) |
 | [Trigger test](#test-2-trigger-test) | Does Aegis turn on for security work, and stay quiet for everything else? | **20 of 20** turned on when it should, **20 of 20** stayed off when it should |
 | [Scanner and probe tests](#test-3-scanner-and-probe-tests) | Do the scripts find planted bugs, and stay quiet on safe code? | **22 of 22** tests pass on Windows, macOS, and Linux, with every push |
-| [False alarm checks](#test-4-false-alarm-checks-on-real-projects) | Does the scanner cry wolf on real, well-known projects? | More than 30 public projects scanned; every High finding reviewed: each one was real or got fixed in the scanner |
+| [False alarm checks](#test-4-false-alarm-checks-on-real-projects) | Does the scanner cry wolf on real, well-known projects? | More than 30 public projects scanned and every High finding read by hand; each false alarm was fixed in the scanner |
 
 ## Test 1: Side-by-side build tasks
 
@@ -119,19 +119,21 @@ Plus checks of the `.aegisignore` file and the SARIF output for GitHub's Securit
 
 ### How it works
 
-A scanner that flags everything gets ignored. Each time a new stack was added, the scanner ran on well-known public projects, and every Medium and High finding was read by hand. A finding was either a real problem worth fixing, or a false alarm that led to a scanner fix and a new test, so it can't come back.
+A scanner that flags everything gets ignored. Each time a new stack was added, the scanner ran on well-known public projects, and every Medium and High finding was read by hand. A false alarm led to a scanner fix and a new test, so it can't come back.
+
+This page counts false alarms only. It doesn't list what the scanner found in these projects: a scan finding is a lead to check, not a confirmed vulnerability, and a real problem in someone else's project belongs in a private report to its maintainers, not on this page.
 
 ### Results (December 2026)
 
-| Stack | Projects | What the scanner reported |
+| Stack | Projects | False alarms at High |
 |---|---|---|
-| Laravel | `laravel/laravel` | Only a note about a missing lock file |
-| Next.js + Supabase | `vercel/nextjs-subscription-payments` | 2 real High findings (database functions without a fixed `search_path`) |
-| Node | `expressjs/express`, the NestJS sample apps, the RealWorld Express app | Real findings only: session secrets written in the examples, `ValidationPipe` without `whitelist` |
-| Python | `django/djangoproject.com`, `fastapi/full-stack-fastapi-template`, Flask's tutorial | Real leads: a shell command built from a server path, `|safe` on admin-written fields, `SECRET_KEY="dev"` in the tutorial |
-| WordPress | WordPress core, `two-factor`, `wordpress-importer`, `woocommerce/action-scheduler`, Ultimate Member, `Automattic/_s` | Core skipped as intended; 0 false High after one scanner fix; 2 High leads in Ultimate Member |
-| Rails, Spring, .NET, Go, Firebase | `rubygems/rubygems.org`, `spring-petclinic`, `dotnet/eShop`, `gin-gonic/examples`, the Gin RealWorld app, `firebase/quickstart-js` | 0 false High; real items such as Actuator `include=*` and an open `.write` sample rule |
-| Payments | Official samples and SDKs for Stripe, Adyen, Razorpay, Midtrans, Xendit, and PayPal, plus 3 community projects | 0 High; 2 real Low (Midtrans signatures compared with `==`) after one scanner fix |
+| Laravel | `laravel/laravel` | None |
+| Next.js + Supabase | `vercel/nextjs-subscription-payments` | None |
+| Node | `expressjs/express`, the NestJS sample apps, the RealWorld Express app | None after one fix: test files were flagged at first, and the scanner now skips them |
+| Python | `django/djangoproject.com`, `fastapi/full-stack-fastapi-template`, Flask's tutorial | None. Some template patterns were lowered from Medium to Low |
+| WordPress | WordPress core, `two-factor`, `wordpress-importer`, `woocommerce/action-scheduler`, Ultimate Member, `Automattic/_s` | One pattern at first; fixed in the scanner, then none |
+| Rails, Spring, .NET, Go, Firebase | `rubygems/rubygems.org`, `spring-petclinic`, `dotnet/eShop`, `gin-gonic/examples`, the Gin RealWorld app, `firebase/quickstart-js` | None. Two Rails patterns were lowered to Low |
+| Payments | Official samples and SDKs for Stripe, Adyen, Razorpay, Midtrans, Xendit, and PayPal, plus 3 community projects | None. One Low pattern fixed in the scanner |
 
 ## Limits
 

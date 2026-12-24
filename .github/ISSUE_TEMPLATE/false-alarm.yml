@@ -41,4 +41,4 @@ body:
     id: version
     attributes:
       label: Aegis version and OS
-      placeholder: "v2.3, Python 3.12 on Ubuntu 24.04"
+      placeholder: "v3.0, Python 3.12 on Ubuntu 24.04"

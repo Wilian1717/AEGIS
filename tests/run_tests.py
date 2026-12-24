@@ -8,7 +8,7 @@ Run from the repo root:
 
 Exit code 1 when any result differs from what is expected. A finding that is new or
 missing means a rule changed. If that was on purpose, run with --update and explain
-the change in the commit message, as CLAUDE.md asks.
+the change in the commit message or pull request, as CONTRIBUTING.md asks.
 """
 import argparse
 import importlib.util
@@ -35,7 +35,7 @@ SCAN_TARGETS = ["laravel-vuln", "next-vuln", "next-clean", "laravel-clean", "lar
                 "more-vuln", "more-clean", "pay-vuln", "pay-clean"]
 # The two test sites keep these names (and their tests/expected/ files) even when they run on other ports.
 PROBE_PORTS = [8801, 8802]
-# Targets that must also pass a Medium threshold (exit code 0), from the CLAUDE.md baseline.
+# Targets that must also pass a Medium threshold (exit code 0): the clean and edge-case projects.
 # laravel-edge holds probably-safe code, so it may show Low leads but never Medium or High.
 MUST_PASS = {"scan-laravel-clean": "medium", "scan-next-clean": "medium", "scan-laravel-edge": "medium",
              "scan-node-clean": "medium",
@@ -255,7 +255,7 @@ def main():
                 "--ignore-file", str(FIXTURES / "laravel-vuln.aegisignore")]
     items, problem = collect("scan-ignore", cmd, scan_item)
     results.append(compare("scan-ignore", items, problem, args.update))
-    # --audit with fake composer and npm commands first on PATH, so it needs no network (lesson 27).
+    # --audit with fake composer and npm commands first on PATH, so it needs no network.
     # It keeps the normal 15-per-rule limit, which used to hide packages behind one noisy package.
     env = dict(os.environ, PATH=str(FIXTURES / "fake-bin") + os.pathsep + os.environ.get("PATH", ""))
     cmd = PY + [str(SCAN), "--path", str(FIXTURES / "audit-fake"), "--audit"]

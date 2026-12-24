@@ -17,11 +17,11 @@ Fill in the parts in [brackets]. This is a starting point, not legal advice: hav
 
 **English**
 
-> We use your name, contact details, and message only to answer your inquiry. We keep them for [12 months] and then delete them. Our staff and our email provider ([provider]) can see them. To see, correct, or delete your data, email [privacy@company.co.id]. Details: [link to the privacy policy].
+> We use your name, contact details, and message only to answer your inquiry. We keep them for [12 months] and then delete them. Our staff and our email provider ([provider]) can see them. To see, correct, or delete your data, email [privacy@example.com]. Details: [link to the privacy policy].
 
 **Bahasa Indonesia**
 
-> Kami menggunakan nama, kontak, dan pesan Anda hanya untuk menjawab pertanyaan Anda. Data ini kami simpan selama [12 bulan], lalu kami hapus. Data ini dapat dilihat oleh staf kami dan penyedia layanan email kami ([penyedia]). Untuk melihat, memperbaiki, atau menghapus data Anda, kirim email ke [privasi@perusahaan.co.id]. Selengkapnya: [tautan ke kebijakan privasi].
+> Kami menggunakan nama, kontak, dan pesan Anda hanya untuk menjawab pertanyaan Anda. Data ini kami simpan selama [12 bulan], lalu kami hapus. Data ini dapat dilihat oleh staf kami dan penyedia layanan email kami ([penyedia]). Untuk melihat, memperbaiki, atau menghapus data Anda, kirim email ke [privasi@example.com]. Selengkapnya: [tautan ke kebijakan privasi].
 
 ## Privacy page section
 
@@ -29,28 +29,28 @@ Fill in the parts in [brackets]. This is a starting point, not legal advice: hav
 
 > **Contact form**
 >
-> - **Who we are:** [Company name], [address], [privacy@company.co.id].
+> - **Who we are:** [Company name], [address], [privacy@example.com].
 > - **What we collect:** your name, email address, phone number (optional), and the message you write.
 > - **Why:** to answer your inquiry and, if you ask, to prepare an offer. We don't use it for marketing unless you tick the separate box.
 > - **Legal basis:** [your consent / steps you asked for before a contract].
 > - **Who can see it:** our staff who handle inquiries, and the providers that host our website and email ([hosting provider], [email provider]). They process it only on our instructions.
 > - **Where it is stored:** [country of the servers]. When the data is stored outside Indonesia, we use providers that protect it as UU PDP requires.
 > - **How long:** [12 months] after our last reply, then we delete it.
-> - **Your rights:** you can ask to see, correct, or delete your data, and withdraw your consent at any time. Email [privacy@company.co.id].
+> - **Your rights:** you can ask to see, correct, or delete your data, and withdraw your consent at any time. Email [privacy@example.com].
 > - **If something goes wrong:** if a data breach affects your data, we will tell you in writing within 3 x 24 hours, as UU PDP requires.
 
 **Bahasa Indonesia**
 
 > **Formulir kontak**
 >
-> - **Siapa kami:** [Nama perusahaan], [alamat], [privasi@perusahaan.co.id].
+> - **Siapa kami:** [Nama perusahaan], [alamat], [privasi@example.com].
 > - **Data yang kami kumpulkan:** nama, alamat email, nomor telepon (opsional), dan pesan yang Anda tulis.
 > - **Tujuan:** untuk menjawab pertanyaan Anda dan, jika Anda minta, menyiapkan penawaran. Kami tidak menggunakannya untuk pemasaran kecuali Anda mencentang kotak terpisah.
 > - **Dasar pemrosesan:** [persetujuan Anda / langkah yang Anda minta sebelum perjanjian].
 > - **Siapa yang dapat melihat:** staf kami yang menangani pertanyaan, serta penyedia hosting situs web dan email kami ([penyedia hosting], [penyedia email]). Mereka hanya memproses data sesuai instruksi kami.
 > - **Lokasi penyimpanan:** [negara server]. Jika data disimpan di luar Indonesia, kami menggunakan penyedia yang melindunginya sesuai UU PDP.
 > - **Lama penyimpanan:** [12 bulan] setelah balasan terakhir kami, lalu kami hapus.
-> - **Hak Anda:** Anda dapat meminta untuk melihat, memperbaiki, atau menghapus data Anda, serta menarik persetujuan kapan saja. Kirim email ke [privasi@perusahaan.co.id].
+> - **Hak Anda:** Anda dapat meminta untuk melihat, memperbaiki, atau menghapus data Anda, serta menarik persetujuan kapan saja. Kirim email ke [privasi@example.com].
 > - **Jika terjadi masalah:** jika terjadi kebocoran data yang memengaruhi data Anda, kami akan memberi tahu Anda secara tertulis paling lambat 3 x 24 jam, sesuai UU PDP.
 
 ## Laravel: both languages from one view
@@ -63,7 +63,7 @@ Put the short notice in `lang/en/privacy.php` and `lang/id/privacy.php`:
 return [
     'contact_note' => 'We use your name, contact details, and message only to answer your inquiry. '
         . 'We keep them for 12 months and then delete them. To see, correct, or delete your data, '
-        . 'email privacy@company.co.id.',
+        . 'email privacy@example.com.',
     'policy_link' => 'Privacy policy',
 ];
 ```
@@ -74,7 +74,7 @@ return [
 return [
     'contact_note' => 'Kami menggunakan nama, kontak, dan pesan Anda hanya untuk menjawab pertanyaan Anda. '
         . 'Data ini kami simpan selama 12 bulan, lalu kami hapus. Untuk melihat, memperbaiki, atau menghapus '
-        . 'data Anda, kirim email ke privasi@perusahaan.co.id.',
+        . 'data Anda, kirim email ke privasi@example.com.',
     'policy_link' => 'Kebijakan privasi',
 ];
 ```

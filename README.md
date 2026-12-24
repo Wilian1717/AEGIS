@@ -53,7 +53,7 @@ Every number below comes from tests run with this repo's test kit (`tests/`) bet
 | Turns on when it should (security tasks) | **20 of 20** |
 | Stays off when it should (other tasks) | **20 of 20** |
 | Scan and probe tests: 17 sample projects with planted bugs or safe look-alikes, plus 2 test sites | 22 tests, all pass on Windows, macOS, and Linux with every push |
-| False alarm checks on real public projects (Laravel, Next.js, Express, Django, WordPress, Rails, Spring, .NET, Go, Firebase, payment samples) | More than 30 projects; every High finding was reviewed and either real or fixed in the scanner |
+| False alarm checks on real public projects (Laravel, Next.js, Express, Django, WordPress, Rails, Spring, .NET, Go, Firebase, payment samples) | More than 30 projects; every High finding read by hand, and each false alarm fixed in the scanner |
 
 ## What you get
 

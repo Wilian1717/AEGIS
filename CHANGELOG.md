@@ -11,6 +11,7 @@ Going public (v3.0).
 - OWASP Top 10:2025 map: `references/levels.md` tags each category with the guides and scan rules that cover it (audits can label findings with it), and the README has a plain-words version. The scan checks A01, A02, A03, A05, and A08 well; A06 and A09 rely on guides and questions for the owner.
 - `RESULTS.md`: how the four kinds of tests work and every result: side-by-side tasks per task (98% vs 59%, 99% vs 71%; 98% vs 64% and 99% vs 77% without the Security notes item), the trigger test, the scanner and probe tests, the false alarm checks on public projects, the limits, and how to rerun. Linked from the README's Proof section.
 - Clearer law labels: facts that no official page could confirm are now marked "(not verified, please double check)" instead of "(confirm)", which read like "confirmed". The Philippines row is out of `references/privacy-laws.md` until its rules can be checked on an official page (14 laws now). Every file with legal facts (`privacy-laws.md`, `payments-privacy.md`, the breach notices, the incident plan, the contact form notice, the PP 33 checklist) opens with a "Laws change" note: the date checked, and to double check the current official text or ask a lawyer.
+- Pre-public cleanup: RESULTS.md and this changelog count false alarms on public projects but no longer describe scan findings in other people's code (a lead is not a confirmed vulnerability, and real ones belong in a private report to the maintainers); no references to private notes; issue form examples updated; placeholder emails on `example.com`; GitHub Actions pinned to exact commits (checkout v5.1.0, setup-python v6.3.0); SECURITY.md no longer promises a reply time.
 
 ## v2.6 (2026-12-24)
 
@@ -56,7 +57,7 @@ v3 part 2d: short notes for Rails, Spring Boot, ASP.NET Core, Go, and Firebase.
 - 38 new rules: `rails.*` (10), `spring.*` and `java.*` (9), `dotnet.*` (7), `go.*` (8), `firebase.*` (4). `cors.any-credentials` now also reads .NET (`SetIsOriginAllowed(_ => true)`) and Spring (`allowedOriginPatterns("*")`).
 - Project checks: `deps.rails-outdated` and `deps.dotnet-outdated` (Medium, from the Rails maintenance policy and the .NET support policy), `go.gin-trusts-all-proxies` (Low).
 - New test projects `more-vuln` (24 High, 20 Medium, 9 Low) and `more-clean` (0 findings). The other baselines didn't change.
-- False alarm check on rubygems.org, spring-petclinic, dotnet/eShop, Gin's examples, the Gin realworld app, and two Firebase samples (lessons 60 and 61).
+- False alarm check on rubygems.org, spring-petclinic, dotnet/eShop, Gin's examples, the Gin realworld app, and two Firebase samples.
 
 v3 part 2c: WordPress (sites, plugins, and themes).
 
@@ -70,7 +71,7 @@ v3 part 2c: WordPress (sites, plugins, and themes).
 - Project checks for sites: `wp.config-committed` (High), `wp.debug-on` and `deps.wordpress-outdated` (Medium, from `WP_LATEST`, checked 2026-12-24), `wp.salts-placeholder`, `wp.file-edit-on`, `wp.no-security-headers`, `wp.no-login-limit` (Low).
 - `php.unserialize` no longer flags a method named `unserialize`, test files, or `allowed_classes => false` (a class list is Low). `php.weak-random` no longer fires when the keyword comes from `wp_generate_password()` on the same line.
 - New test projects `wp-vuln` (13 High, 9 Medium, 8 Low) and `wp-clean` (0 findings). The other scan baselines didn't change.
-- False alarm check on WordPress core, two-factor, wordpress-importer, action-scheduler, Ultimate Member, and the `_s` theme (lessons 57 to 59).
+- False alarm check on WordPress core, two-factor, wordpress-importer, action-scheduler, Ultimate Member, and the `_s` theme.
 
 ### Probe
 - When the home page shows WordPress: an old version in the generator tag (Medium), a downloadable `wp-content/debug.log` (High), the REST users list (Low), and XML-RPC (Info). 3 more GET requests, only on WordPress sites. The misconfigured test site now gives 8 High, 5 Medium, 8 Low, 5 Info.
@@ -87,7 +88,7 @@ v3 part 2b: Python (Django, Django REST Framework, FastAPI, Flask).
 - Project checks: `py.drf-allow-any` (Medium), `py.django-deploy-settings`, `py.no-security-headers`, `py.no-rate-limit` (Low), and `deps.django-outdated` (Medium) from a table of supported Django lines (`DJANGO_LATEST`, checked 2026-12-24). `cors.any-credentials` now also reads FastAPI, django-cors-headers, and Flask-CORS settings.
 - Developer settings files (`settings/local.py`, `settings_dev.py`) and test files are skipped where a shortcut is normal.
 - New test projects `py-vuln` (13 High, 16 Medium, 6 Low), `py-clean` (0 findings), and `py-flask` (2 Low). The other baselines didn't change.
-- False alarm check on djangoproject.com, FastAPI's full-stack template, and Flask's tutorial. Fixed: HTML rendered on the server, `striptags` output, `help_text`, and plain text emails are now Low template leads instead of Medium (lesson 55), and translated fixed strings in `mark_safe(_(...))` are skipped (lesson 56).
+- False alarm check on djangoproject.com, FastAPI's full-stack template, and Flask's tutorial. Fixed: HTML rendered on the server, `striptags` output, `help_text`, and plain text emails are now Low template leads instead of Medium, and translated fixed strings in `mark_safe(_(...))` are skipped.
 
 v3 part 2a: Node (Express and NestJS).
 
@@ -100,7 +101,7 @@ v3 part 2a: Node (Express and NestJS).
 - 16 new rules. High: `node.sql-interp`, `node.mass-assign`, `node.exec-interp`, `node.session-secret-literal`. Medium: `node.trust-proxy-all`, `node.send-file-user-path`, `node.open-redirect`, `node.error-stack`, `node.nosql-where`, `nest.validation-no-whitelist`. Low: `nest.fastify-trust-proxy-number`, `node.session-memory-store`, `node.jwt-verify-no-alg`, `node.multer-no-limits`, `node.no-security-headers`, `nest.body-unvalidated`.
 - `js.child-process` no longer repeats a line that `node.exec-interp` already reports.
 - New test projects `node-vuln` (5 High, 6 Medium, 6 Low) and `node-clean` (0 findings). The other baselines didn't change.
-- False alarm check on `expressjs/express`, the 37 NestJS sample apps, and `gothinkster/node-express-realworld-example-app`: every Medium and High was a real lead (session secrets written in the Express examples, `new ValidationPipe()` without `whitelist` in NestJS samples). Test files in `e2e/` folders and `*.spec.ts` files were flagged at first and are now skipped.
+- False alarm check on `expressjs/express`, the 37 NestJS sample apps, and `gothinkster/node-express-realworld-example-app`: no false alarm at Medium or High after one fix: test files in `e2e/` folders and `*.spec.ts` files were flagged at first and are now skipped.
 
 ## v2.4 (2026-12-24)
 

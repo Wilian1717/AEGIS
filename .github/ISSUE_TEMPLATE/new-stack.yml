@@ -6,7 +6,7 @@ body:
     id: stack
     attributes:
       label: Framework or platform
-      placeholder: "Django 5, FastAPI, Express, WordPress, Rails, ..."
+      placeholder: "Laravel with Filament, Nuxt, SvelteKit, Phoenix, Shopify apps, ..."
     validations:
       required: true
   - type: textarea

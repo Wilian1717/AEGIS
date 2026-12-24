@@ -50,4 +50,4 @@ body:
     id: version
     attributes:
       label: Aegis version
-      description: The "Last reviewed" line at the end of SKILL.md, or the release tag.
+      description: The release tag (for example v3.0), or the "Last reviewed" line at the end of SKILL.md.

@@ -61,7 +61,7 @@ def main():
             if EM_DASH in line:
                 problems.append("%s:%d: em dash" % (path.relative_to(ROOT).as_posix(), i))
 
-    # Lesson 69: unverified legal facts say "(not verified, please double check)". "(confirm)" read like "confirmed".
+    # unverified legal facts say "(not verified, please double check)". "(confirm)" read like "confirmed".
     for path in [ROOT / "SKILL.md"] + sorted((ROOT / "references").rglob("*.md")) + sorted((ROOT / "assets").rglob("*.md")):
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"\(confirm\b|\bconfirm\)", line):

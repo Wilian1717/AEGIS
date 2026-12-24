@@ -8,7 +8,7 @@ Please report it privately: on GitHub, open the **Security** tab of this repo an
 
 Include what you ran, what happened, and what you expected. Use made-up code and test sites, never real secrets or a site you don't own.
 
-You'll get a reply within 7 days. Fixes go into the next release, and the changelog credits you unless you'd rather stay anonymous.
+Aegis is maintained by one person in their spare time, so there is no promised reply time. Every report is read, and fixes go into the next release. The changelog credits you unless you'd rather stay anonymous.
 
 ## Not in scope
 
